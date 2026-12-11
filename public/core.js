@@ -103,6 +103,11 @@ export const EAT_RULE_FROM = "2026-11-19";
 export const FLAG_RULE_FROM = "2026-11-22"; // more than 3 bad habit flags in a day costs points from this date
 export const FLAG_LIMIT = 3;
 export const MEALS_NEEDED = 3;
+// Intermittent fasting (adults only): hours of fasting in each plan. A completed fast means 2 meals in the eating window are enough that day.
+export const FAST_PLANS = { "12:12": 12, "14:10": 14, "16:8": 16, "18:6": 18 };
+export const FAST_MEALS = 2;
+/** "YYYY-MM-DD HH:MM" (South African time) to minutes, for working out how long a fast lasted. */
+export const fastMin = (s) => { const [d, t] = String(s || "").split(" "); if (!d || !t) return NaN; const [y, mo, da] = d.split("-").map(Number), [h, mi] = t.split(":").map(Number); return Date.UTC(y, mo - 1, da, h, mi) / 60000; };
 const NOT_A_MEAL = new Set(["Drinks", "Supplements", "Medicines"]);
 export const FRUIT_ALLOWANCE = 2; // fruit portions a day (eating plans: 2)
 // ---------- Eating plan rules (from the clinic's RULES and NOT ALLOWED sheets), applied to everyone as flags ----------
@@ -173,7 +178,7 @@ const portions = (f) => { const x = FOOD_BY_ID[f.foodId]; const n = x ? parseFlo
 const MEAL_SLOT = { Breakfast: 1, "Meal 1": 1, Lunch: 2, "Meal 2": 2, Dinner: 3, "Meal 3": 3 }; // active minutes needed for the Move points (or reach the step goal)
 export const POINTS_VERSION = 2;
 // Bumped with every release. The server (same deploy) reports its version; a phone running an older copy reloads itself.
-export const APP_VERSION = "37";
+export const APP_VERSION = "41";
 
 export const KCAL_PER_KG = 7700;
 
@@ -190,7 +195,7 @@ export function todaySA(now = new Date()) {
   return `${g("year")}-${g("month")}-${g("day")}`;
 }
 export const holiday = (d) => HOLIDAYS[d] || null;
-export const emptyRecord = () => ({ profile: {}, foods: [], exercises: [], weights: [], treats: [], tasks: [], reflections: [], challenges: [], water: [], sleep: [], steps: [], checkins: [], measures: [], routine: [], quick: [] });
+export const emptyRecord = () => ({ profile: {}, foods: [], exercises: [], weights: [], treats: [], tasks: [], reflections: [], challenges: [], water: [], sleep: [], steps: [], checkins: [], measures: [], routine: [], quick: [], fasts: [] });
 // Picture journal: tap what you did today, no writing needed.
 export const JOURNAL_CHECKS = [
   ["veg", "🥦", "I ate vegetables"], ["fruit", "🍎", "I ate fruit"], ["water", "🥛", "I drank water"], ["moved", "🏃🏾", "I moved my body"],
@@ -259,9 +264,10 @@ export function makeEngine(ctx) {
   // ranked, under 18s included (their ranking is capped for safety in the week review). Uses the last weight logged in the week
   // (an official weigh in first) against the last weight before the week (or the starting weight).
   const weekLoss = (r, w0, w1) => {
-    const ws = sortByDate(r.weights), inWeek = ws.filter((x) => x.date >= w0 && x.date <= w1); if (!inWeek.length) return null;
-    const after = (inWeek.filter((x) => x.verified).pop() || inWeek[inWeek.length - 1]).kg;
-    const prev = ws.filter((x) => x.date < w0), before = prev.length ? (prev.filter((x) => x.verified).pop() || prev[prev.length - 1]).kg : startWeight(r);
+    // Official weigh ins only (entered by the administrator): a week with no weigh in has no weight winner.
+    const ws = sortByDate(r.weights).filter((x) => x.verified), inWeek = ws.filter((x) => x.date >= w0 && x.date <= w1); if (!inWeek.length) return null;
+    const after = inWeek[inWeek.length - 1].kg;
+    const prev = ws.filter((x) => x.date < w0), before = prev.length ? prev[prev.length - 1].kg : startWeight(r);
     if (!before || !after || after >= before) return 0;
     return Math.round(((before - after) / before) * 1000) / 10;
   };
@@ -306,8 +312,14 @@ export function makeEngine(ctx) {
   const activeMinutes = (r, d) => r.exercises.filter((e) => e.date === d).reduce((a, e) => a + (e.minutes || 0), 0) + ({ yes: MOVE_MINUTES, bit: 10 }[quickOn(r, d, "move")] || 0);
   /** The daily scorecard: the ONLY source of daily points. Each item counts once per day. */
   /** Meals logged on a day (Breakfast or Meal 1, Lunch or Meal 2, Dinner or Meal 3; snacks do not count) and whether it was too little food. */
+  // Fasting: the fasts that ended on a day, whether the goal was reached, and the active fast (if any).
+  const fastsOn = (r, d) => (r.fasts || []).filter((x) => x.end && x.end.slice(0, 10) === d).map((x) => ({ ...x, hours: Math.round(((fastMin(x.end) - fastMin(x.start)) / 60) * 10) / 10 }));
+  const fastDone = (r, d) => !isMinor(r) && fastsOn(r, d).some((x) => x.hours >= (x.goal || 16));
+  const activeFast = (r) => (r.fasts || []).find((x) => !x.end) || null;
+  const isFaster = (r) => !isMinor(r) && !!FAST_PLANS[r.profile.fastPlan];
   function eating(r, d) {
     const foods = r.foods.filter((f) => f.date === d);
+    const need = fastDone(r, d) ? FAST_MEALS : MEALS_NEEDED;
     // Drinks, supplements and medicines do not make a meal (a Panado or a coffee at breakfast is not breakfast).
     const meals = new Set(foods.filter((f) => !NOT_A_MEAL.has((FOOD_BY_ID[f.foodId] || {}).cat)).map((f) => MEAL_SLOT[f.meal]).filter(Boolean)).size;
     const kcal = foods.reduce((a, f) => a + (f.kcal || 0), 0), onPlan = !!PLANS[(r.profile.name || "").split(" ")[0].toLowerCase()];
@@ -321,6 +333,16 @@ export function makeEngine(ctx) {
     if (provitas > provMax) flags.push({ k: "provita", label: "Too many Provitas", how: `${provitas} today. The allowance is ${provMax}` });
     const w = weekOf(d), weekFoods = w ? r.foods.filter((f) => f.date >= w.w0 && f.date <= w.w1) : foods;
     flags.push(...planFlags(r, d, foods, weekFoods));
+    // Mixed plates (estimated): off the diet or too much is flagged, by meal.
+    const mx = foods.filter((f) => f.mixed), mlist = (a) => [...new Set(a.map((f) => (f.meal || "a meal").toLowerCase()))].join(" and ");
+    const mxOff = mx.filter((f) => f.onPlan === "no"), mxMuch = mx.filter((f) => f.portion === "much"), mxLittle = mx.filter((f) => f.portion === "little");
+    if (mxOff.length) flags.push({ k: "mixedoff", label: `Off the diet at ${mlist(mxOff)}`, how: "Next meal: back to plan foods" });
+    if (mxMuch.length) flags.push({ k: "mixedmuch", label: `Too much at ${mlist(mxMuch)}`, how: "Smaller portion next time; water first" });
+    if (mxLittle.length) flags.push({ k: "mixedlittle", label: `Too little at ${mlist(mxLittle)}`, how: "Do not skip food: eat a proper meal next" });
+    // Eating during a fast (drinks, supplements and medicines are fine).
+    const fastWins = (r.fasts || []).filter((x) => x.start && (x.end || "9999") >= d + " 00:00" && x.start <= d + " 23:59").map((x) => [fastMin(x.start), x.end ? fastMin(x.end) : Infinity]);
+    const brk = foods.filter((f) => f.time && !NOT_A_MEAL.has((FOOD_BY_ID[f.foodId] || {}).cat)).some((f) => { const m = fastMin(d + " " + f.time); return fastWins.some(([a, b]) => m > a && m < b); });
+    if (brk) flags.push({ k: "fastbreak", label: "Ate during your fast", how: "Only water, black coffee or plain tea while fasting. Eat in your eating window" });
     // Junior easy check: an honest one tap answer counts as logging the day's food (no starving penalty); too much or too little is flagged gently.
     const qf = quickOn(r, d, "food");
     const qm = {}; for (const [k] of QUICK_MEALS) qm[k] = quickOn(r, d, k);
@@ -340,7 +362,7 @@ export function makeEngine(ctx) {
       const qflags = qf === "much" ? [{ k: "quickmuch", label: "Ate too much today", how: "Tomorrow: smaller portions, water before meals, vegetables first" }] : qf === "little" ? [{ k: "quicklittle", label: "Ate too little today", how: "Growing bodies need 3 proper meals. Tell a parent if you were not hungry or could not eat" }] : [];
       return { meals: MEALS_NEEDED, kcal: 0, minKcal: 0, onPlan, fruit: 0, provitas: 0, flags: qflags, tooLittle: false, enough: true, quick: qf };
     }
-    return { meals, kcal, minKcal, onPlan, fruit, provitas, flags, tooLittle: foods.length > 0 && kcal < minKcal, enough: meals >= MEALS_NEEDED && !(kcal < minKcal) };
+    return { meals, kcal, minKcal, onPlan, fruit, provitas, flags, need, fasted: need === FAST_MEALS, tooLittle: foods.length > 0 && kcal < minKcal, enough: meals >= need && !(kcal < minKcal) };
   }
   /** Result of an official weigh in compared with the previous official weight. Gain −10, no loss or less than the minimum −5 / +3, minimum met +5. */
   function weighResult(r, d) {
@@ -366,7 +388,7 @@ export function makeEngine(ctx) {
     const items = [
       { k: "checkin", icon: "👋🏾", label: "Check in", how: "Tap the big button, or log anything", pts: p.checkin, done: st.any },
       ruleOn
-        ? { k: "food", icon: "🍽️", label: eat.quick ? "Food check" : "Eat and log 3 meals", how: eat.quick === "meals" ? "Tap breakfast, lunch and dinner" : eat.quick ? `You said: ${QUICK.food[eat.quick]}` : eat.minKcal ? `Breakfast, lunch and dinner, at least ${eat.minKcal.toLocaleString("en-ZA")} kcal` : "Meal 1, Meal 2 and Meal 3 from your plan", pts: p.food, done: eat.enough, progress: eat.enough ? "" : `${eat.meals} of ${MEALS_NEEDED} meals${eat.tooLittle && eat.meals >= MEALS_NEEDED ? ` · only ${eat.kcal} kcal` : ""}`, warn: !eat.enough }
+        ? { k: "food", icon: "🍽️", label: eat.quick ? "Food check" : eat.fasted ? "Fast done: eat and log 2 meals" : "Eat and log 3 meals", how: eat.quick === "meals" ? "Tap breakfast, lunch and dinner" : eat.fasted ? "Two meals in your eating window" : eat.quick ? `You said: ${QUICK.food[eat.quick]}` : eat.minKcal ? `Breakfast, lunch and dinner, at least ${eat.minKcal.toLocaleString("en-ZA")} kcal` : "Meal 1, Meal 2 and Meal 3 from your plan", pts: p.food, done: eat.enough, progress: eat.enough ? "" : `${eat.meals} of ${eat.need || MEALS_NEEDED} meals${eat.tooLittle && eat.meals >= (eat.need || MEALS_NEEDED) ? ` · only ${eat.kcal} kcal` : ""}`, warn: !eat.enough }
         : { k: "food", icon: "🍽️", label: "Log your food", how: "At least one meal", pts: p.food, done: st.food },
       { k: "move", icon: "👟", label: "Move", how: `${MOVE_MINUTES} active minutes or ${stepGoal().toLocaleString("en-ZA")} steps`, pts: p.exercise, done: mins >= MOVE_MINUTES || st.stepsGoal, progress: mins >= MOVE_MINUTES || st.stepsGoal ? "" : mins ? `${mins} of ${MOVE_MINUTES} min` : st.steps ? `${st.steps.toLocaleString("en-ZA")} steps` : "" },
       { k: "water", icon: "glass", label: "Drink water", how: `${waterTarget()} glasses of 250 ml (${(waterTarget() * 0.25).toString().replace(".", ",")} litres)`, pts: p.water, done: st.waterGoal, progress: st.glasses && !st.waterGoal ? `${st.glasses} of ${waterTarget()}` : "" },
@@ -381,7 +403,7 @@ export function makeEngine(ctx) {
     if (isWeighDay(d)) items.push({ k: "weighin", icon: "⚖️", label: "Official weigh in", how: "Recorded by the administrator", pts: p.weighin, done: st.wtv, adminOnly: true });
     const wr = weighResult(r, d); if (wr) items.push({ k: "wresult", icon: wr.pts > 0 ? "📉" : "📈", label: wr.label, how: wr.how, pts: wr.pts, done: true, adminOnly: true, penalty: wr.pts < 0, bonus: wr.pts > 0 });
     // Starving or skipping meals costs points once the day is over (only from the rule date, never on days with nothing logged: those are missed days).
-    if (ruleOn && d < today() && st.any && !eat.enough) items.push({ k: "eat", icon: "⚠️", label: eat.meals < MEALS_NEEDED ? "Skipped meals" : "Too little food", how: eat.meals < MEALS_NEEDED ? `Only ${eat.meals} of ${MEALS_NEEDED} meals logged` : `Only ${eat.kcal} kcal: starving slows progress and harms health`, pts: p.eatPenalty, done: true, penalty: true });
+    if (ruleOn && d < today() && st.any && !eat.enough) items.push({ k: "eat", icon: "⚠️", label: eat.meals < (eat.need || MEALS_NEEDED) ? "Skipped meals" : "Too little food", how: eat.meals < (eat.need || MEALS_NEEDED) ? `Only ${eat.meals} of ${eat.need || MEALS_NEEDED} meals logged` : `Only ${eat.kcal} kcal: starving slows progress and harms health`, pts: p.eatPenalty, done: true, penalty: true });
     // Bad habit flags (no points): e.g. more than the daily fruit allowance.
     for (const f of eat.flags) items.push({ k: "flag", icon: "🚩", label: f.label, how: f.how, pts: 0, flag: true, done: false });
     if (d >= FLAG_RULE_FROM && eat.flags.length > FLAG_LIMIT) items.push({ k: "flagpen", icon: "🚩", label: `${eat.flags.length} bad habits today`, how: `More than ${FLAG_LIMIT} flags in one day costs points. Remove a wrong entry if it was a mistake.`, pts: p.flagPenalty, done: true, penalty: true });
@@ -390,7 +412,7 @@ export function makeEngine(ctx) {
   }
   /** The five healthy habits for a day (used for the habit charts). */
   const HABIT_KEYS = ["food", "move", "water", "sleep", "journal"];
-  function habitsOn(r, d) { const it = scorecard(r, d).items, o = {}; for (const k of HABIT_KEYS) o[k] = !!(it.find((x) => x.k === k) || {}).done; return o; }
+  function habitsOn(r, d) { const it = scorecard(r, d).items, o = {}; for (const k of HABIT_KEYS) o[k] = !!(it.find((x) => x.k === k) || {}).done; o.fast = fastDone(r, d); return o; }
   /** Body mass index = kg / m². Adult categories (WHO); under 18s need a BMI for age chart instead. */
   function bmi(r, kg) {
     const h = r.profile.heightCm; if (!h || !kg) return null;
@@ -654,7 +676,7 @@ export function makeEngine(ctx) {
   return {
     weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate, planRate,
     calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, beforeJoin, challengeWeeks, currentWeek, challengeMonths, weeks, treats, score, periodScore,
-    bestStreak, challengeDay, computeAll, weekLoss, QUICK, quickOn, QUICK_MEALS, OFF_PLAN, P, T, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn,
+    bestStreak, challengeDay, computeAll, weekLoss, QUICK, quickOn, QUICK_MEALS, OFF_PLAN, fastsOn, fastDone, activeFast, isFaster, P, T, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn,
   };
 }
 

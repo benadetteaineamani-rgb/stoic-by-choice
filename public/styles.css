@@ -716,3 +716,33 @@ details.mealgroup .list { padding-bottom: 6px; }
 .jcnt { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--gold2); background: #241C0E; color: var(--ink); font-size: 1.4rem; font-weight: 800; cursor: pointer; }
 .jcnt:disabled { opacity: .3; }
 .jn { min-width: 1.6em; text-align: center; font-size: 1.15rem; }
+.wkwin { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-top: 8px; background: #17130C; }
+.wkwinh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.wkwinh small { color: var(--muted, #b9ad94); }
+.wkwinr { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0; border-top: 1px solid rgba(255,255,255,.06); }
+.wkwinr span { color: var(--muted, #b9ad94); font-size: .9rem; white-space: nowrap; }
+.wkwinr b { text-align: right; color: var(--leaf); }
+.timechips { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 10px; }
+.timechips .chip { border: 1px solid var(--line); background: #17130C; color: var(--ink); border-radius: 99px; padding: 8px 12px; font-weight: 700; font-size: .85rem; cursor: pointer; }
+.timechips .chip.on { background: var(--goldgrad); color: #1E1504; border-color: var(--gold2); }
+/* Coach moves */
+.cmove { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.07); }
+.cmove:first-of-type { border-top: 0; }
+.cmi { font-size: 1.5rem; width: 1.6em; text-align: center; }
+.cmove b { display: block; line-height: 1.25; }
+.cmove small { color: var(--muted, #b9ad94); }
+.cmove .btn.small { white-space: nowrap; padding: 8px 10px; }
+/* Fasting */
+.ftimer { text-align: center; margin: 6px 0; }
+.ftimer b { display: block; font-size: 2rem; color: var(--gold); }
+.ftimer small { color: var(--muted, #b9ad94); }
+.fstrip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 12px; text-align: center; }
+.fstrip div { border: 1px solid var(--line); border-radius: 10px; padding: 4px 0; background: #17130C; }
+.fstrip div.ok { background: #1E2A15; border-color: var(--leaf); }
+.fstrip small { display: block; color: var(--muted, #b9ad94); font-size: .7rem; }
+.fplans { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.fplans .jopt small { display: block; font-weight: 500; font-size: .75rem; margin-top: 2px; }
+.repeatlist { display: grid; gap: 6px; margin-bottom: 4px; }
+.repeatbtn { text-align: left; border: 1px solid var(--line); background: #17130C; color: var(--ink); border-radius: 12px; padding: 9px 12px; cursor: pointer; }
+.repeatbtn b { display: block; }
+.repeatbtn small { color: var(--muted, #b9ad94); }

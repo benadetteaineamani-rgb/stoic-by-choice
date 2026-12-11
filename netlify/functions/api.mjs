@@ -12,7 +12,7 @@
 //   SESSION_SECRET  long random text used to sign sign in tokens
 import crypto from "node:crypto";
 import { getStore } from "@netlify/blobs";
-import { JOURNAL_CHECKS, makeEngine, DEFAULT_CONFIG, DEFAULT_SETTINGS, AVATARS, PRIVATE_FIELDS, SEALED_FIELDS, finaleTime, normRecord, POINTS_VERSION, APP_VERSION, todaySA as realToday, addDays } from "../../public/core.js";
+import { JOURNAL_CHECKS, makeEngine, DEFAULT_CONFIG, DEFAULT_SETTINGS, AVATARS, PRIVATE_FIELDS, SEALED_FIELDS, finaleTime, normRecord, POINTS_VERSION, APP_VERSION, FAST_PLANS, fastMin, todaySA as realToday, addDays } from "../../public/core.js";
 import { FOOD_BY_ID } from "../../public/foods.js";
 import webpush from "web-push";
 
@@ -248,7 +248,7 @@ async function markJoined(memberId) {
 
 // ---------- validation of participant entries ----------
 const ABOUT_KEYS = ["favFoods", "favExercise", "biggestChallenge", "motivation", "support"];
-const TYPES = ["foods", "exercises", "weights", "treats", "tasks", "reflections", "challenges", "water", "sleep", "steps", "checkins", "measures", "routine", "quick"];
+const TYPES = ["foods", "exercises", "weights", "treats", "tasks", "reflections", "challenges", "water", "sleep", "steps", "checkins", "measures", "routine", "quick", "fasts"];
 function cleanEntry(type, e = {}, today) {
   const base = { id: str(e.id, 40) || rid(6), date: isDate(e.date) ? e.date : null };
   if (!base.date || base.date > today || base.date < "2026-11-01") throw httpErr(400, "That date cannot be used.");
@@ -275,10 +275,21 @@ function cleanFood(e, base, today) {
     if (f) return { ...base, meal, foodId: f.id, qty, name: `${f.name} (${qty === 1 ? "" : qty + " × "}${f.serving})`, kcal: Math.round(f.kcal * qty) };
     const kcal = num(e.kcal, 0, 5000);
     if (kcal === null || !str(e.name, 80)) throw httpErr(400, "Please choose a food from the list, or enter a custom food with its calories.");
+    // A mixed plate: an estimate, with whether it was on the diet and how much it was.
+    if (e.mixed) return { ...base, meal, name: str(e.name, 80), kcal, custom: true, mixed: true, onPlan: ["yes", "partly", "no"].includes(e.onPlan) ? e.onPlan : "partly", portion: ["little", "ok", "much"].includes(e.portion) ? e.portion : "ok" };
     return { ...base, meal, name: str(e.name, 80), kcal, custom: true };
   }
 }
 function cleanOther(type, e, base, today) {
+  if (type === "fasts") {
+    // A fast: when eating stopped, and (once it is over) when it was broken. Saved on the day it is logged; it can start the evening before.
+    const re = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/, now = today + " " + saTime(), start = String(e.start || ""), end = e.end ? String(e.end) : null;
+    if (!re.test(start) || (end && !re.test(end))) throw httpErr(400, "Please choose a time.");
+    if (start > now || (end && end > now)) throw httpErr(400, "That time is later than now.");
+    if (fastMin(now) - fastMin(start) > 48 * 60) throw httpErr(400, "A fast can start at most 2 days ago.");
+    if (end && end <= start) throw httpErr(400, "The fast must end after it started.");
+    return { ...base, start, end, goal: Math.max(12, Math.min(20, Number(e.goal) || 16)) };
+  }
   if (type === "quick") {
     const meal = ["little", "ok", "much", "skip"], counts = Array.from({ length: 16 }, (_, i) => String(i));
     const opts = { food: ["much", "ok", "little"], move: ["yes", "bit", "no"], water: ["lots", "some", "little"], sleep: ["good", "ok", "bad"], mood: ["great", "good", "meh", "sad"],
@@ -392,15 +403,25 @@ async function handleData(req, body) {
   if (body.action === "profile") {
     const p = body.profile || {};
     r.profile = {
-      ...r.profile, sex: p.sex === "m" ? "m" : "f", age: num(p.age, 5, 110), heightCm: num(p.heightCm, 90, 230), goalWeight: num(p.goalWeight, 20, 400),
+      // A blank box never wipes what is already saved (age, height, goal).
+      ...r.profile, sex: p.sex === "m" ? "m" : "f", age: num(p.age, 5, 110) ?? r.profile.age ?? null, heightCm: num(p.heightCm, 90, 230) ?? r.profile.heightCm ?? null, goalWeight: num(p.goalWeight, 20, 400) ?? r.profile.goalWeight ?? null,
       activity: [1.2, 1.375, 1.55, 1.725].includes(Number(p.activity)) ? Number(p.activity) : 1.375,
       rate: [0.12, 0.25, 0.5, 0.75].includes(Number(p.rate)) ? Number(p.rate) : 0.5, kidPlan: p.kidPlan === "habits" ? "habits" : "controlled",
     };
     if (!r.profile.startWeight && num(p.startWeight, 20, 400)) r.profile.startWeight = num(p.startWeight, 20, 400); // only the first time
     for (const k of ABOUT_KEYS) if (k in p) r.profile[k] = str(p[k], 200);
+    // Intermittent fasting plan: adults only (not advised for children and teenagers).
+    if ("fastPlan" in p) { const minor = (r.profile.age && r.profile.age < 18) || (!r.profile.age && r.profile.junior); r.profile.fastPlan = !minor && FAST_PLANS[p.fastPlan] ? p.fastPlan : ""; }
   } else if (body.action === "add" && TYPES.includes(body.type)) {
     const e = cleanEntry(body.type, body.entry, today);
     if (body.type === "routine") r.routine = (r.routine || []).filter((x) => !(x.date === e.date && x.kind === e.kind));
+    if (body.type === "fasts") {
+      // Ending or correcting a fast replaces it (even if it was started yesterday); only one fast can be running.
+      const old = (r.fasts || []).find((x) => x.id === e.id);
+      if (old && old.end && old.date !== today) throw httpErr(400, "Past fasts are locked.");
+      r.fasts = (r.fasts || []).filter((x) => x.id !== e.id);
+      if (!e.end && r.fasts.some((x) => !x.end)) throw httpErr(400, "You already have a fast running.");
+    }
     if (body.type === "quick") r.quick = (r.quick || []).filter((x) => !(x.date === e.date && x.kind === e.kind)); // one answer per habit per day; tapping again changes it
     // Honesty rule: entries can only be made for today (South African time). No back dating, no future dates.
     if (e.date !== today) throw httpErr(400, "You can only log things for today. Missed days cannot be filled in afterwards.");
@@ -756,7 +777,7 @@ export async function runScheduled(nowHM = env("TEST_TIME") || saTime()) {
       const msg = [
         `🎉 Week ${w.n} is done and Week ${cwk.n} starts today!`,
         w.winners.length ? `🏆 Most points: ${list(w.winners)} with ${w.top} points.` : "🏆 Most points: nobody scored points last week.",
-        w.weightWinners.length ? `⚖️ Most weight lost: ${list(w.weightWinners)}, ${String(w.topPct).replace(".", ",")}% of body weight. Biggest Loser badge unlocked. Treat yourself! 🎁` : "⚖️ Most weight lost: no weight loss was logged last week. Log your weight this week!",
+        w.weightWinners.length ? `⚖️ Most weight lost: ${list(w.weightWinners)}, ${String(w.topPct).replace(".", ",")}% of body weight. Biggest Loser badge unlocked. Treat yourself! 🎁` : "⚖️ Most weight lost: there was no official weigh in last week, so no weight winner this time.",
         "Congratulations! 👏🏾",
         `Week ${cwk.n} runs ${fmtDay(cwk.w0)} to ${fmtDay(cwk.w1)}. Everyone starts on 0 points. Anyone can win this week. Let's go! 💪🏾`,
         w.winners.length ? `🏅 Weekly Challenge badge unlocked for ${list(w.winners)}. See the Awards page.` : "",

@@ -2,7 +2,7 @@
    Talks to the secure API in netlify/functions/api.mjs. Points, rankings and awards are calculated on the
    server with the same rules file (core.js) that this app uses for display. */
 import { FOODS, FOOD_BY_ID, CATEGORIES, SERVINGS, GRAM_CHIPS, foodKcal, searchFoods } from "./foods.js";
-import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, WEIGH_MIN_PER_WEEK, DEFAULT_SETTINGS, DEFAULT_CONFIG, AVATARS, DAILY_TASKS, taskFor, BADGES, HOLIDAYS, MOODS, SLEEP_QUALITY, JOURNAL_CHECKS, KCAL_PER_KG, todaySA, addDays, diffDays, pad, dow, holiday, emptyRecord, normRecord } from "./core.js";
+import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, WEIGH_MIN_PER_WEEK, DEFAULT_SETTINGS, DEFAULT_CONFIG, AVATARS, DAILY_TASKS, taskFor, BADGES, HOLIDAYS, MOODS, SLEEP_QUALITY, JOURNAL_CHECKS, KCAL_PER_KG, todaySA, addDays, diffDays, pad, dow, holiday, emptyRecord, normRecord } from "./core.js";
 
 (() => {
   "use strict";
@@ -212,7 +212,7 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
   // ---------- Rules engine (the same code the server uses for the official points) ----------
   const E = makeEngine({ settings, config: () => state.config, today: todayStr, challengeDefs: () => state.challenges, adjustments: () => [] });
   const { weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate,
-    planRate, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, weeks, treats, challengeDay, challengeWeeks, currentWeek, challengeMonths, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn, QUICK, quickOn, QUICK_MEALS, OFF_PLAN } = E;
+    planRate, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, weeks, treats, challengeDay, challengeWeeks, currentWeek, challengeMonths, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn, QUICK, quickOn, QUICK_MEALS, OFF_PLAN, fastsOn, fastDone, activeFast, isFaster } = E;
   const treatOn = (r, d) => (r.treats || []).some((t) => t.date === d);
   const sortByDate = (arr) => [...arr].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const ZERO = {
@@ -292,7 +292,7 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
   function winnerLine(w) {
     if (!w) return "";
     return `<div class="nwtwo"><div class="nwprize"><div class="nwicon">🏆</div><small>Most points</small>${w.winners.length ? `<div>${nameList(w.winners)}</div><b class="nwval">${fmt(w.top)} points</b>` : `<div>Nobody scored points</div>`}</div>
-      <div class="nwprize"><div class="nwicon">⚖️</div><small>Most weight lost</small>${(w.weightWinners || []).length ? `<div>${nameList(w.weightWinners)}</div><b class="nwval">${String(w.topPct).replace(".", ",")}% of body weight</b><small class="nwtreat">🏅 Biggest Loser badge · 🎁 Treat yourself!</small>` : `<div>No weight loss logged</div>`}</div></div>
+      <div class="nwprize"><div class="nwicon">⚖️</div><small>Most weight lost</small>${(w.weightWinners || []).length ? `<div>${nameList(w.weightWinners)}</div><b class="nwval">${String(w.topPct).replace(".", ",")}% of body weight</b><small class="nwtreat">🏅 Biggest Loser badge · 🎁 Treat yourself!</small>` : `<div>No weigh in this week</div>`}</div></div>
       <p>Congratulations to Week ${w.n}'s winners! 👏🏾</p>`;
   }
   function trophyLine(w) { return w ? `<p class="note">${w.winners.length ? `🏅 The Weekly Challenge badge for most points is unlocked on the Awards page. ` : ""}${(w.weightWinners || []).length ? "⚖️ The most weight lost unlocks the Biggest Loser badge, and a treat you give yourself." : ""}</p>` : ""; }
@@ -303,7 +303,7 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
   }
   function monthHtml(m) {
     return `<div class="nwtwo"><div class="nwprize"><div class="nwicon">🏆</div><small>Monthly Challenge</small>${m.winners.length ? `<div>${nameList(m.winners)}</div><b class="nwval">${fmt(m.top)} points</b><small class="nwtreat">🏅 Monthly Challenge badge</small>` : "<div>Nobody scored points</div>"}</div>
-      <div class="nwprize"><div class="nwicon">⚖️</div><small>Most weight lost</small>${(m.weightWinners || []).length ? `<div>${nameList(m.weightWinners)}</div><b class="nwval">${String(m.topPct).replace(".", ",")}% of body weight</b><small class="nwtreat">🎁 Treat yourself!</small>` : "<div>No weight loss logged</div>"}</div></div>`;
+      <div class="nwprize"><div class="nwicon">⚖️</div><small>Most weight lost</small>${(m.weightWinners || []).length ? `<div>${nameList(m.weightWinners)}</div><b class="nwval">${String(m.topPct).replace(".", ",")}% of body weight</b><small class="nwtreat">🎁 Treat yourself!</small>` : "<div>No weigh in this week</div>"}</div></div>`;
   }
   function maybeShowMonth() {
     if (!state.me || !state.account || state.pending) return false;
@@ -337,7 +337,7 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
     if (!w || !(w.weightPodium || []).length) return "";
     const medal = ["🥇", "🥈", "🥉"];
     return `<h3>⚖️ Most weight lost</h3><div class="nwpod">${w.weightPodium.map((x, i) => `<div class="nwrow ${x.id === state.me ? "me" : ""}"><span class="nwm">${medal[i]}</span><span class="grow">${esc(nameOf(x.id))}${x.id === state.me ? " (you)" : ""}${x.junior ? " 🌱" : ""}</span><b>${String(x.pct).replace(".", ",")}%</b></div>`).join("")}</div>
-      <p class="note">Weight lost is shown as a percentage of body weight, from weights logged in the app. Everyone is ranked, under 18s (🌱) too; for their safety, a junior's loss counts up to 1% a week, so losing faster never wins.</p>`;
+      <p class="note">Weight lost is shown as a percentage of body weight, from the official weigh ins only (a week with no weigh in has no weight winner). Everyone is ranked, under 18s (🌱) too; for their safety, a junior's loss counts up to 1% a week, so losing faster never wins.</p>`;
   }
   function podiumHtml(w) {
     if (!w || !w.podium.length) return "";
@@ -355,7 +355,9 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
       <button class="btn full" data-celebrate>🎊 Celebrate</button></section>
       ${lastMonthAward() ? `<section class="card newweek"><h2>🏆 ${esc(lastMonthAward().label.split(" · ")[0])} winners</h2>${monthHtml(lastMonthAward())}</section>` : ""}
       ${myWeeksCard()}
-      ${past.length > 1 ? `<section class="card"><h2>🏆 Winners of every week</h2>${past.map((x) => `<div class="wsrow ok"><span>🏆</span><div class="grow"><b>Week ${x.n}</b><small>${fmtDate(x.w0, { day: "numeric", month: "short" })} to ${fmtDate(x.w1, { day: "numeric", month: "short" })}</small></div><span style="text-align:right">🏆 ${x.winners.length ? x.winners.map((id) => esc(nameOf(id).split(" ")[0])).join(" & ") + " · " + fmt(x.top) : "None"}<br>⚖️ ${(x.weightWinners || []).length ? x.weightWinners.map((id) => esc(nameOf(id).split(" ")[0])).join(" & ") + " · " + String(x.topPct).replace(".", ",") + "%" : "None"}</span></div>`).join("")}</section>` : ""}`;
+      ${past.length > 1 ? `<section class="card"><h2>🏆 Winners of every week</h2>${past.map((x) => `<div class="wkwin"><div class="wkwinh"><b>Week ${x.n}</b><small>${fmtDate(x.w0, { day: "numeric", month: "short" })} to ${fmtDate(x.w1, { day: "numeric", month: "short" })}</small></div>
+        <div class="wkwinr"><span>🏆 Most points</span><b>${x.winners.length ? x.winners.map((id) => esc(nameOf(id).split(" ")[0])).join(" & ") + " · " + fmt(x.top) + " pts" : "None"}</b></div>
+        <div class="wkwinr"><span>⚖️ Most weight lost</span><b>${(x.weightWinners || []).length ? x.weightWinners.map((id) => esc(nameOf(id).split(" ")[0])).join(" & ") + " · " + String(x.topPct).replace(".", ",") + "%" : "No weigh in"}</b></div></div>`).join("")}</section>` : ""}`;
   }
   function maybeShowPointsGuide() {
     if (!state.me || !state.account) return;
@@ -541,9 +543,37 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
   }
 
   // ---------- Render ----------
+  // The time eaten stays as the person set it (for the rest of the day), and is not reset by the automatic refresh.
+  // Each meal remembers its own time today. Logging a meal later (e.g. breakfast at 11:00) starts from its usual time.
+  const MEAL_DEFAULT = { Breakfast: "07:30", Lunch: "13:00", Dinner: "18:30" };
+  function mealTime(meal) {
+    const n = nowHM(), mt = state.mealTimes && state.mealTimesDate === todayStr() ? state.mealTimes[meal] : null;
+    if (mt && mt <= n) return mt;
+    const def = MEAL_DEFAULT[meal]; if (!def) return n;
+    const [h, m] = def.split(":").map(Number), late = `${String(Math.min(23, h + 1)).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    return n > late ? def : n;
+  }
+  function setMealTime(meal, tm) { if (state.mealTimesDate !== todayStr()) { state.mealTimes = {}; state.mealTimesDate = todayStr(); } state.mealTimes[meal] = tm; }
+  function foodTimeValue() { return mealTime(state.foodMeal || guessMeal()); }
+  // Recent meals (last 7 days) that can be logged again with one tap.
+  function recentMeals(r) {
+    const t = todayStr(), out = [], seen = new Set();
+    for (let i = 1; i <= 7 && out.length < 4; i++) {
+      const d = addDays(t, -i);
+      for (const m of ["Breakfast", "Lunch", "Dinner", "Snack", "Meal 1", "Meal 2", "Meal 3"]) {
+        const fs = r.foods.filter((f) => f.date === d && f.meal === m); if (!fs.length || fs.length > 8) continue;
+        const key = fs.map((f) => f.foodId || f.name).sort().join("|"); if (seen.has(key)) continue; seen.add(key);
+        out.push({ d, m, fs, label: fs.map((f) => (FOOD_BY_ID[f.foodId] || {}).name || f.name).slice(0, 3).join(", ") + (fs.length > 3 ? ` +${fs.length - 3}` : ""), kcal: fs.reduce((a, f) => a + (f.kcal || 0), 0) });
+        if (out.length >= 4) break;
+      }
+    }
+    return out;
+  }
   function safeRender() {
     const a = document.activeElement;
-    if (a && ["INPUT", "SELECT"].includes(a.tagName)) return; // do not interrupt typing
+    if (a && ["INPUT", "SELECT", "TEXTAREA"].includes(a.tagName)) return; // do not interrupt typing
+    // Someone is busy filling in a form (picked a time, a category or a food): wait, so nothing they chose jumps back.
+    if (state.formTouchedAt && Date.now() - state.formTouchedAt < 5 * 60 * 1000 && $("#view form")) return;
     if (!$("#modal").classList.contains("hidden")) return;
     render();
   }
@@ -562,7 +592,7 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
     $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === state.tab));
     if (!signedIn) { $("#view").innerHTML = viewAuth(); bindAuth(); return; }
     if (state.pending || !state.me) { $("#view").innerHTML = viewPending(); bindAuth(); return; }
-    const views = { today: viewToday, challenge: viewChallenge, log: () => isJunior() && !state.junDetail ? juniorCard() : ({ move: viewMove, water: viewWater, sleep: viewSleep, journal: viewJournal }[state.logMode] || viewFood)(), food: viewFood, move: viewMove, board: viewBoard, awards: viewAwards, calendar: viewCalendar, profile: viewProfile, recipes: viewRecipes, inbox: viewInbox, review: viewReview, calc: viewCalc, me: viewMe, admin: viewAdmin };
+    const views = { today: viewToday, challenge: viewChallenge, log: () => isJunior() && !state.junDetail ? juniorCard() : ({ move: viewMove, water: viewWater, sleep: viewSleep, journal: viewJournal }[state.logMode] || viewFood)(), food: viewFood, move: viewMove, board: viewBoard, awards: viewAwards, calendar: viewCalendar, profile: viewProfile, recipes: viewRecipes, inbox: viewInbox, review: viewReview, fast: viewFast, calc: viewCalc, me: viewMe, admin: viewAdmin };
     if (state.tab === "admin" && a.role !== "admin") state.tab = "today";
     const canBack = state.tab !== "today" || navStack.length > 0, canFwd = fwdStack.length > 0;
     $("#view").innerHTML = (canBack || canFwd ? `<div class="navrow"><button class="backbtn" data-back ${canBack ? "" : "disabled"}>‹ Back</button><button class="backbtn fwd" data-fwd ${canFwd ? "" : "disabled"}>Forward ›</button></div>` : "") + (views[state.tab] || viewToday)();
@@ -675,7 +705,7 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
       <div class="scbar"><i style="width:${Math.min(100, (pts / sc.max) * 100)}%"></i></div>
       <div class="sclist">${(() => { const fl = sc.items.filter((x) => x.flag); return fl.length > 3 ? [...sc.items.filter((x) => !x.flag), ...fl.slice(0, 3), { k: "flag", flag: true, icon: "🚩", label: `${fl.length - 3} more flags`, how: "Open Food to see them all", pts: 0 }] : sc.items; })().map((it) => `<div class="scrow ${it.penalty || it.flag ? "penalty" : it.done ? "done" : ""}" ${it.penalty ? "" : it.flag ? `data-go="food"` : attr(it)} role="button" tabindex="0">
         <span class="scicon">${icon(it)}</span>
-        <span class="grow"><b>${esc(it.label)}</b><small>${esc(it.how)}${it.progress ? ` · <em>${esc(it.progress)}</em>` : ""}${it.warn && d === todayStr() && it.k === "food" ? `<br><span class="warnline">⚠️ Fewer than 3 meals by tonight costs ${Math.abs(POINTS.eatPenalty)} points${saHour() >= 18 ? ". Last meal before 9 PM" : ""}</span>` : ""}</small></span>
+        <span class="grow"><b>${esc(it.label)}</b><small>${esc(it.how)}${it.progress ? ` · <em>${esc(it.progress)}</em>` : ""}${it.warn && d === todayStr() && it.k === "food" ? `<br><span class="warnline">⚠️ ${eating(rec(state.me), d).fasted ? "Fewer than 2 meals or too little food" : "Fewer than 3 meals"} by tonight costs ${Math.abs(POINTS.eatPenalty)} points${saHour() >= 18 ? ". Last meal before 9 PM" : ""}</span>` : ""}</small></span>
         <span class="scpts">${it.flag ? "Bad habit" : it.penalty ? it.pts : `${it.done ? "✓ " : ""}${it.auto ? "" : "+" + it.pts}`}</span></div>`).join("")}</div>
       <div class="tiles" style="margin-top:12px">
         <div class="tile water ${g >= wt ? "done" : ""}"><div class="tile-top" data-go="water">${glassSvg(true)}<b>${g}<small>/${wt}</small></b></div><small data-go="water">glasses of 250 ml</small>
@@ -689,16 +719,17 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
     </section>`;
   }
   // Early signs of habits forming: my last 7 days as a habit grid, my daily points, and the team's habits this week.
-  const HABIT_META = { food: ["🍽️", "Food"], move: ["👟", "Move"], water: ["glass", "Water"], sleep: ["🌙", "Sleep"], journal: ["📓", "Journal"] };
+  const HABIT_META = { food: ["🍽️", "Food"], move: ["👟", "Move"], water: ["glass", "Water"], sleep: ["🌙", "Sleep"], journal: ["📓", "Journal"], fast: ["⏳", "Fasting"] };
   function habitsCard() {
     const r = rec(state.me), t = todayStr(), s0 = settings().start; if (t < s0) return "";
+    const MYKEYS = isFaster(r) ? [...HABIT_KEYS, "fast"] : HABIT_KEYS;
     const from0 = r.profile.joinedDate && r.profile.joinedDate > s0 ? r.profile.joinedDate : s0;
     const days = []; for (let i = 6; i >= 0; i--) { const d = addDays(t, -i); if (d >= s0) days.push(d); }
     const grid = days.map((d) => habitsOn(r, d));
     const hi = (k) => HABIT_META[k][0] === "glass" ? glassSvg(true, "sm") : HABIT_META[k][0];
     // Current run for each habit (today counts if done; otherwise the run up to yesterday still stands).
     const run = (k) => { let n = 0, d = habitsOn(r, t)[k] ? t : addDays(t, -1); while (d >= from0 && habitsOn(r, d)[k]) { n++; d = addDays(d, -1); } return n; };
-    const runs = HABIT_KEYS.map((k) => [k, run(k)]).sort((a, b) => b[1] - a[1]);
+    const runs = MYKEYS.map((k) => [k, run(k)]).sort((a, b) => b[1] - a[1]);
     const signs = runs.filter(([, n]) => n >= 2).slice(0, 3);
     const pts = days.map((d) => Math.max(0, dayPoints(r, d)));
     const team = state.aggregates && state.aggregates.team;
@@ -709,7 +740,7 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
         : `<p class="note">Do the same healthy thing two days in a row and your first habit signs appear here.</p>`}
       <div class="hgrid" style="grid-template-columns:72px repeat(${days.length},1fr)">
         <span></span>${days.map((d) => `<small class="hday">${fmtDate(d, { weekday: "narrow" })}</small>`).join("")}
-        ${HABIT_KEYS.map((k) => `<span class="hlab">${hi(k)} ${HABIT_META[k][1]}</span>${grid.map((g, i) => `<span class="hdot ${g[k] ? "on" : days[i] === t ? "today" : ""}">${g[k] ? "✓" : ""}</span>`).join("")}`).join("")}
+        ${MYKEYS.map((k) => `<span class="hlab">${hi(k)} ${HABIT_META[k][1]}</span>${grid.map((g, i) => `<span class="hdot ${g[k] ? "on" : days[i] === t ? "today" : ""}">${g[k] ? "✓" : ""}</span>`).join("")}`).join("")}
       </div>
       ${days.length >= 3 ? `<div class="cblock" style="margin-top:10px"><div class="chead"><span class="cicon">⭐</span><div><b>My daily points</b><small>last ${days.length} days</small></div><div class="cbig">${fmt(pts.reduce((a, b) => a + b, 0))}</div></div>
         ${barChart({ days, values: pts, color: "#F2B134", goal: 15, label: "points", short: true })}</div>` : ""}
@@ -852,13 +883,79 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
     if (sc.tooFast) tips.push([6, "⚠️ You're losing weight faster than the safe pace. Eat enough, rest well and speak to a doctor if unsure. Faster loss earns no extra points.", "me"]);
     return tips.sort((a, b) => b[0] - a[0]).slice(0, 3);
   }
-  function coachCard() {
-    const tips = coachTips();
-    if (!tips.length) return `<section class="card coach"><div class="label">🧭 Your coach</div><p>Everything is on track today. Well done! 🌟</p></section>`;
-    return `<section class="card coach"><div class="label">🧭 Your coach</div>
-      ${tips.map(([, text, go]) => `<div class="tipline" data-go="${go}" role="button" tabindex="0">${esc(text)}<span>›</span></div>`).join("")}
-      <p class="note" style="margin:6px 0 0">Only official Saturday weigh ins count towards the winners, so always log honestly.</p></section>`;
+  // Personal coach: at most 3 short moves for today, each with one button that does it. Built from the person's own logs.
+  const FLAG_FIX = { late: "Dinner before 9 PM tonight", gap: "Wait 5 hours between meals", fruit: "Keep to 2 fruits today", provita: "Keep to your Provita allowance", atonce: "Spread snacks across the day", bad: "Only plan foods today", mixed: "One protein per meal", cheese: "Cheese once today", onion: "Onion: 2 tablespoons max", tomato: "Tomato: 70 g max", mayo: "1 teaspoon lite mayo max", soy: "1 teaspoon soy sauce max", coffee: "Switch to herbal tea", fizzy: "Water before fizzy drinks", fastbreak: "Eat only in your eating window", mixedoff: "Plan foods only at the next meal", mixedmuch: "Smaller portions: water first", mixedlittle: "Eat proper meals, do not skip" };
+  function coachMoves() {
+    const r = rec(state.me), t = todayStr(), y = addDays(t, -1), h = saHour(), m = [], sc = score(state.me), started = y >= settings().start && y >= (r.profile.joinedDate || "");
+    const add = (p, icon, title, why, btn, go) => m.push({ p, icon, title, why, btn, go });
+    if (sc.tooFast) add(9, "⚠️", "Eat your full meals today", "You are losing faster than is safe", "My profile", "me");
+    if (started && !dayStatus(r, y).any && !holiday(y)) add(8, "↩️", "Log one thing now", "Yesterday was missed: start fresh", "Log food", "food");
+    const ey = started ? eating(r, y) : null;
+    if (ey && ey.kcal > 0 && (ey.tooLittle || ey.meals < (ey.need || 3))) add(7, "🍽️", `Eat all ${ey.need || 3} meals today`, "You ate too little yesterday", "Log food", "food");
+    const e = energy(r), ty = started ? dayTotals(r, y) : null, minor = isMinor(r);
+    const surplus = e && ty && !minor && ey && ey.kcal > 0 ? Math.round(ty.eaten - e.target - ty.burned) : 0;
+    const kcal = !minor && ey && !(ey.tooLittle) ? Math.round(Math.min(500, Math.max(surplus, Math.min(400, ey.flags.length * 100), 0)) / 50) * 50 : 0;
+    if (kcal >= 100 && dayTotals(r, t).burned < kcal) add(6, "🔥", `Burn ${fmt(kcal)} kcal: ${burnOptions(kcal, latestWeight(r) || 70)[0][1].replace(" ⭐", "")}`, surplus > 0 ? `Yesterday was ${fmt(surplus)} kcal over` : "To balance yesterday's slips", "Log exercise", "move");
+    const af = activeFast(r);
+    if (af) { const hrs = Math.floor((fastMin(t + " " + nowHM()) - fastMin(af.start)) / 60); add(hrs >= af.goal ? 7 : 2, "⏳", hrs >= af.goal ? "Fast done: end it and eat" : `Fasting: ${hrs} of ${af.goal} hours`, hrs >= af.goal ? "Break it with a proper meal" : "Water, black coffee or tea only", "My fast", "fast"); }
+    const g = glasses(r, t), wt = waterTarget(), exp = Math.min(wt, Math.ceil(wt * Math.max(0, (h - 6) / 14)));
+    if (g < exp) add(4, "💧", `Drink ${exp - g} glass${exp - g === 1 ? "" : "es"} of water now`, `${g} of ${wt} so far`, "Log water", "water");
+    if (!sleepOn(r, t) && h >= 6) add(3, "🌙", "Log last night's sleep", "Takes 5 seconds", "Log sleep", "sleep");
+    const tot = dayTotals(r, t);
+    if (!tot.eaten && h >= 11 && !af) add(4, "🍽️", "Log what you have eaten", "Honest logs, better choices", "Log food", "food");
+    if (e && tot.eaten > e.target + tot.burned) add(5, "🥗", "Keep the next meal light", `${fmt(tot.eaten - e.target - tot.burned)} kcal over today`, "Log food", "food");
+    if (activeMinutes(r, t) < MOVE_MINUTES && daySteps(r, t) < stepGoal() && h >= 14) add(4, "👟", "Walk 20 minutes", "You have not moved enough yet", "Log exercise", "move");
+    // A pattern from the last 14 days: the most repeated slip.
+    const cnt = {}; for (let d = addDays(t, -14); d < t; d = addDays(d, 1)) if (d >= settings().start) eating(r, d).flags.forEach((f) => { cnt[f.k] = (cnt[f.k] || 0) + 1; });
+    const top = Object.entries(cnt).filter(([k]) => FLAG_FIX[k]).sort((a, b) => b[1] - a[1])[0];
+    if (top && top[1] >= 3) add(3, "🎯", FLAG_FIX[top[0]], `Your most common slip (${top[1]} times in 2 weeks)`, "Food rules", "food");
+    if (!r.reflections.some((x) => x.date === t) && h >= 19) add(2, "📓", "Write one line in your journal", "One choice you are proud of", "Journal", "journal");
+    return m.sort((a, b) => b.p - a.p).slice(0, 3);
   }
+  function coachCard() {
+    const moves = coachMoves();
+    if (!moves.length) return `<section class="card coach"><div class="label">🧭 Coach</div><p style="margin:0">All on track today. Keep going! 🌟</p></section>`;
+    return `<section class="card coach"><div class="label">🧭 Coach: your ${moves.length === 1 ? "move" : moves.length + " moves"} for today</div>
+      ${moves.map((x) => `<div class="cmove"><span class="cmi">${x.icon}</span><div class="grow"><b>${esc(x.title)}</b><small>${esc(x.why)}</small></div><button type="button" class="btn small" data-go="${x.go}">${esc(x.btn)}</button></div>`).join("")}</section>`;
+  }
+  // ---------- Intermittent fasting (adults only) ----------
+  const fmtHM = (mins) => `${Math.floor(mins / 60)} h ${String(Math.max(0, Math.round(mins % 60))).padStart(2, "0")} min`;
+  const minusMin = (back) => { const t = todayStr(), n = fastMin(t + " " + nowHM()) - back, d = new Date(n * 60000); return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)}`; };
+  function lastFoodTime(r) { const t = todayStr(), y = addDays(t, -1); const f = r.foods.filter((x) => (x.date === t || x.date === y) && x.time).map((x) => `${x.date} ${x.time}`).sort().pop(); return f || null; }
+  function fastingCard(full = false) {
+    const r = rec(state.me); if (isMinor(r)) return full ? `<section class="card"><h2>⏳ Intermittent fasting</h2><p class="note" style="margin:0">Fasting is for adults only. Growing bodies need regular meals.</p></section>` : "";
+    const plan = r.profile.fastPlan, af = activeFast(r), t = todayStr();
+    if (!plan && !af) return full ? fastSetup(r) : `<section class="card"><div class="row between"><div><b>⏳ Intermittent fasting</b><br><small class="muted">Optional. Track your fasts; they count as a habit.</small></div><button type="button" class="btn small ghost" data-go="fast">Set up</button></div></section>`;
+    const goal = af ? af.goal : FAST_PLANS[plan] || 16;
+    const week = []; for (let i = 6; i >= 0; i--) { const d = addDays(t, -i); week.push([d, fastDone(r, d)]); }
+    const strip = `<div class="fstrip">${week.map(([d, ok]) => `<div class="${ok ? "ok" : ""}"><small>${fmtDate(d, { weekday: "short" }).slice(0, 2)}</small><b>${ok ? "✓" : "·"}</b></div>`).join("")}</div>`;
+    if (af) {
+      const done = fastMin(t + " " + nowHM()) - fastMin(af.start), pct = Math.min(100, Math.round((done / (goal * 60)) * 100)), opens = new Date((fastMin(af.start) + goal * 60) * 60000).toISOString().slice(11, 16);
+      return `<section class="card fasting on"><div class="row between"><h2>⏳ Fasting</h2><span class="pill">${plan || goal + " h"}</span></div>
+        <div class="ftimer" id="fasttimer" data-start="${af.start}" data-goal="${goal}"><b>${fmtHM(done)}</b><small>of ${goal} hours · started ${af.start.slice(0, 10) === t ? "" : "yesterday "}${af.start.slice(11)}</small></div>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+        <p class="note">${pct >= 100 ? "🎉 Goal reached! Break your fast with a proper meal." : `Eating window opens at <b>${opens}</b>. Water, black coffee or plain tea only.`}</p>
+        <label>I broke my fast at</label><div class="timechips">${[["0", "Now"], ["30", "30 min ago"], ["60", "1 hour ago"]].map(([k, l]) => `<button type="button" class="chip" data-fend="${k}">${l}</button>`).join("")}</div>
+        <div class="grid2"><input type="time" id="fendTime" max="${nowHM()}" value="${nowHM()}"><button type="button" class="btn" data-fendgo>End fast</button></div>
+        <button type="button" class="btn ghost small" data-fcancel style="margin-top:8px">Started by mistake? Remove</button>
+        ${strip}</section>`;
+    }
+    const last = fastsOn(r, t).pop(), lf = lastFoodTime(r);
+    return `<section class="card fasting"><div class="row between"><h2>⏳ Intermittent fasting</h2><button type="button" class="pill" data-go="fast">${plan} ⚙️</button></div>
+      ${last ? `<p style="margin:4px 0">${last.hours >= last.goal ? "✅" : "⏹️"} Today's fast: <b>${String(last.hours).replace(".", ",")} hours</b> of ${last.goal}${last.hours >= last.goal ? ". Two meals in your window are enough today." : "."}</p>` : ""}
+      <label>I stopped eating at</label>
+      <div class="timechips">${lf ? `<button type="button" class="chip" data-fstart="last" data-at="${lf}">My last meal (${lf.slice(0, 10) === t ? "" : "yesterday "}${lf.slice(11)})</button>` : ""}${[["0", "Now"], ["60", "1 hour ago"], ["120", "2 hours ago"]].map(([k, l]) => `<button type="button" class="chip" data-fstart="${k}">${l}</button>`).join("")}</div>
+      <p class="note">Tap one to start your ${FAST_PLANS[plan]} hour fast. It counts as a habit, and on a day you finish it, 2 meals in your eating window are enough.</p>
+      ${strip}</section>`;
+  }
+  function fastSetup(r) {
+    const cur = r.profile.fastPlan || "";
+    return `<section class="card"><h2>⏳ Intermittent fasting</h2>
+      <p class="note" style="margin-top:0">Choose a plan. The first number is hours of fasting, the second is your eating window. 14:10 or 16:8 are good places to start.</p>
+      <div class="fplans">${[["", "Not fasting"], ...Object.keys(FAST_PLANS).map((k) => [k, k])].map(([k, l]) => `<button type="button" class="jopt ${cur === k ? "on" : ""}" data-fplan="${k}">${l}${k ? `<small>${FAST_PLANS[k]} h fast · ${24 - FAST_PLANS[k]} h eating</small>` : ""}</button>`).join("")}</div>
+      <p class="note">⚠️ Not advised if you are pregnant or breastfeeding, have diabetes on medication, or have had an eating disorder: speak to your doctor first. While fasting: water, black coffee or plain tea only. Stop if you feel dizzy or unwell.</p></section>`;
+  }
+  function viewFast() { const r = rec(state.me); return `${fastingCard(true)}${r.profile.fastPlan && !isMinor(r) ? fastSetup(r) : ""}`; }
 
   // Save to home screen (installable app)
   const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
@@ -1041,11 +1138,10 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
       ${routineCard()}
       ${buddyCard()}
       ${weeklyReportCard()}
-      ${catchUpCard()}
+      ${coachCard()}
+      ${fastingCard()}
       ${weekEndCard()}
       ${loanCard()}
-      ${insightsCard()}
-      ${coachCard()}
       ${habitsCard()}
       ${homeScreen()}
       ${announcementsCard()}
@@ -1240,6 +1336,7 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
     list.push(["plan", "🍽️", "Plan meals", PLAN_MEALS.length]);
     for (const [k, icon, name] of CATEGORIES) list.push([k, icon, name, FOODS.filter((f) => f.group === k && !f.hidden).length]);
     const own = ownFoods(r); if (own.length) list.push(["own", "✏️", "My own foods", own.length]);
+    list.push(["mixed", "🍱", "Ate a mix of foods (estimate)", ""]);
     list.push(["other", "➕", "Other: type my own food", ""]);
     if (!state.foodCat || !list.some((x) => x[0] === state.foodCat)) state.foodCat = fav.length ? "frequent" : "plan";
     return list;
@@ -1354,15 +1451,29 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
           <label>1. Which meal?</label>
           <div class="seg mealseg">${["Breakfast", "Lunch", "Dinner", "Snack"].map((m) => `<button type="button" class="${m === meal ? "on" : ""}" data-meal="${m}">${{ Breakfast: "🌅", Lunch: "☀️", Dinner: "🌙", Snack: "🍎" }[m]} ${m}</button>`).join("")}</div>
           <input type="hidden" id="meal" value="${meal}">
-          <label>2. Time eaten<input type="time" id="ftime" value="${nowHM()}" max="${nowHM()}" required></label>
+          <label>2. Time eaten<input type="time" id="ftime" value="${foodTimeValue()}" max="${nowHM()}" required></label>
+          <div class="timechips">${[["now", "Now"], ["30", "30 min ago"], ["60", "1 hour ago"], ["120", "2 hours ago"]].map(([k, l]) => `<button type="button" class="chip" data-tago="${k}">${l}</button>`).join("")}</div>
+          <p class="note" id="lateNote" style="margin:-4px 0 10px">${foodTimeValue() !== nowHM() ? `Logging later? The time is set to <b>${foodTimeValue()}</b>. Change it if you ate at another time.` : ""}</p>
+          ${(() => { const rm = recentMeals(r); return rm.length ? `<label>Quick: eat the same as before?</label><div class="repeatlist">${rm.map((x, i) => `<button type="button" class="repeatbtn" data-repeat="${i}"><b>🔁 ${esc(fmtDate(x.d, { weekday: "short" }))} ${esc(x.m)}</b><small>${esc(x.label)} · ${fmt(x.kcal)} kcal</small></button>`).join("")}</div><p class="note" style="margin-top:4px">One tap adds all of it to the meal and time above. Or pick foods one by one below.</p>` : ""; })()}
           <button type="button" class="btn ghost full scanbtn" data-scan>📷 Scan my food: the app suggests what it is</button>
           <label>3. Pick a category</label>
           <div class="catgrid">${foodCats(r).map(([k, icon, name, n]) => `<button type="button" class="catbtn ${k === state.foodCat ? "on" : ""}" data-fcat="${k}"><span>${icon}</span><b>${esc(name)}</b><small>${n}</small></button>`).join("")}</div>
-          <label id="step4" class="${state.foodCat === "other" ? "hidden" : ""}">4. Choose the food<select id="fpicklist">${catOptions(r, state.foodCat)}</select></label>
+          <label id="step4" class="${["other", "mixed"].includes(state.foodCat) ? "hidden" : ""}">4. Choose the food<select id="fpicklist">${catOptions(r, state.foodCat)}</select></label>
           <div id="otherPanel" class="${state.foodCat === "other" ? "" : "hidden"}">
             <label>4. Type your food<input id="fsearch" placeholder="e.g. chicken stew, kimchi, mogodu" maxlength="80" autocomplete="off"></label>
             <div id="fresults" class="fresults"></div>
             <p class="note">Foods you type and log twice are added to <b>✏️ My own foods</b> automatically.</p>
+          </div>
+          <div id="mixedPanel" class="${state.foodCat === "mixed" ? "" : "hidden"}">
+            <label>4. What was on the plate? <small class="muted">(optional)</small><input id="mxName" maxlength="60" placeholder="e.g. pap, chicken stew and salad"></label>
+            <label>Estimated calories</label>
+            <div class="timechips">${[[300, "Small plate ~300"], [500, "Normal ~500"], [700, "Big ~700"], [1000, "Very big ~1 000"]].map(([k, l]) => `<button type="button" class="chip" data-mxk="${k}">${l}</button>`).join("")}</div>
+            <input id="mxKcal" type="number" inputmode="numeric" min="0" max="5000" placeholder="or type your estimate (kcal)">
+            <label>Was it on your diet?</label>
+            <div class="jopts">${[["yes", "✅ On the diet"], ["partly", "➗ Partly"], ["no", "❌ Off the diet"]].map(([k, l]) => `<button type="button" class="jopt" data-mxplan="${k}">${l}</button>`).join("")}</div>
+            <label>How much was it?</label>
+            <div class="jopts">${[["little", "🥺 Too little"], ["ok", "👍 Moderate"], ["much", "😋 Too much"]].map(([k, l]) => `<button type="button" class="jopt" data-mxpor="${k}">${l}</button>`).join("")}</div>
+            <p class="note">For buffets, family meals and eating out, when you cannot list every food. It counts as a meal; off the diet or too much is flagged.</p>
           </div>
           <div id="fpicked" class="fpicked hidden"></div>
           <div id="fcustom" class="hidden"><div class="grid2"><label>Food name<input id="fname" maxlength="80"></label><label>Calories<input id="fkcal" type="number" inputmode="numeric" min="0" max="5000"></label></div>
@@ -2102,6 +2213,7 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
     $("#cdD").textContent = pad(D); $("#cdH").textContent = pad(Hh); $("#cdM").textContent = pad(M); $("#cdS").textContent = pad(S);
   }
   setInterval(tickCountdown, 1000);
+  setInterval(() => { const el = document.getElementById("fasttimer"); if (!el) return; const done = fastMin(todayStr() + " " + nowHM()) - fastMin(el.dataset.start); const b = el.querySelector("b"); if (b) b.textContent = fmtHM(done); }, 30000);
 
   // ---------- Awards showcase screen ----------
   function awardsScreen() {
@@ -2597,6 +2709,15 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
   function bind() {
     const v = $("#view");
     $("[data-install]", v)?.addEventListener("click", installApp);
+    $$("form", v).forEach((f) => ["input", "change", "click"].forEach((ev) => f.addEventListener(ev, () => { state.formTouchedAt = Date.now(); })));
+    const ft = $("#ftime", v);
+    if (ft) ["input", "change"].forEach((ev) => ft.addEventListener(ev, () => { if (ft.value) setMealTime(($("#meal", v) || {}).value || state.foodMeal || guessMeal(), ft.value); }));
+    $$("[data-tago]", v).forEach((b) => b.addEventListener("click", () => {
+      const [h, m] = nowHM().split(":").map(Number), back = b.dataset.tago === "now" ? 0 : Number(b.dataset.tago);
+      const t = Math.max(0, h * 60 + m - back), val = `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+      ft.value = val; setMealTime(($("#meal", v) || {}).value || state.foodMeal || guessMeal(), val); state.formTouchedAt = Date.now();
+      $$("[data-tago]", v).forEach((x) => x.classList.toggle("on", x === b));
+    }));
     $("[data-celebrate]", v)?.addEventListener("click", () => { confetti(); setTimeout(confetti, 700); });
     $$("[data-rweek]", v).forEach((b) => b.addEventListener("click", () => { state.reviewWeek = Number(b.dataset.rweek); render(); setTimeout(() => $("#myweeks")?.scrollIntoView({ block: "start" }), 30); }));
     $$("[data-q]", v).forEach((b) => b.addEventListener("click", async () => {
@@ -2611,6 +2732,31 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
     }));
     $("[data-jdetail]", v)?.addEventListener("click", () => { state.junDetail = true; render(); toast("Detailed logging is on. Tap ⭐ Easy check on Home to go back."); });
     $("[data-jeasy]", v)?.addEventListener("click", () => { state.junDetail = false; render(); });
+    // Mixed plate choices
+    $$("[data-mxk]", v).forEach((b) => b.addEventListener("click", () => { $("#mxKcal", v).value = b.dataset.mxk; $$("[data-mxk]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
+    ["mxplan", "mxpor"].forEach((k) => $$(`[data-${k}]`, v).forEach((b) => b.addEventListener("click", () => $$(`[data-${k}]`, v).forEach((x) => x.classList.toggle("on", x === b)))));
+    // Log a recent meal again in one tap.
+    $$("[data-repeat]", v).forEach((b) => b.addEventListener("click", async () => {
+      const x = recentMeals(rec(state.me))[Number(b.dataset.repeat)]; if (!x) return;
+      const meal = ($("#meal", v) || {}).value || state.foodMeal || guessMeal(), tm = ($("#ftime", v) || {}).value || nowHM();
+      if (tm > nowHM()) return toast("The time eaten cannot be later than now.");
+      const entries = x.fs.map((f) => { const e = { id: uid(), date: todayStr(), meal, time: tm }; if (f.foodId) { e.foodId = f.foodId; if (f.amount) e.amount = f.amount; else e.qty = f.qty || 1; } else { e.name = f.name; e.kcal = f.kcal; e.custom = true; } return e; });
+      b.disabled = true;
+      const before = dayPoints(rec(state.me), todayStr());
+      if (await send({ action: "addMany", type: "foods", entries })) { setMealTime(meal, tm); const g = dayPoints(rec(state.me), todayStr()) - before; render(); toast(`🔁 ${esc(meal)} at ${tm}: ${esc(x.label)} logged (${fmt(x.kcal)} kcal).${g > 0 ? ` <b>+${g} pts</b>` : ""}`); } else b.disabled = false;
+    }));
+    // Fasting
+    const sendFast = async (entry, msg) => { if (await send({ member: state.me, action: "add", type: "fasts", entry: { date: todayStr(), ...entry } })) { render(); toast(msg); } };
+    $$("[data-fplan]", v).forEach((b) => b.addEventListener("click", async () => { const p = { ...defaultProfile(), ...rec(state.me).profile, fastPlan: b.dataset.fplan }; if (await send({ member: state.me, action: "profile", profile: p })) { go("today"); toast(b.dataset.fplan ? `⏳ Fasting plan ${b.dataset.fplan} saved. Start your fast on Home when you finish eating.` : "Fasting turned off."); } }));
+    $$("[data-fstart]", v).forEach((b) => b.addEventListener("click", () => { const start = b.dataset.fstart === "last" ? b.dataset.at : minusMin(Number(b.dataset.fstart)); sendFast({ id: uid(), start, end: null, goal: FAST_PLANS[rec(state.me).profile.fastPlan] || 16 }, "⏳ Fast started. Water, black coffee or plain tea only. You've got this!"); }));
+    $$("[data-fend]", v).forEach((b) => b.addEventListener("click", () => { const tm = minusMin(Number(b.dataset.fend)).slice(11); $("#fendTime", v).value = tm; $$("[data-fend]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
+    $("[data-fendgo]", v)?.addEventListener("click", () => {
+      const af = activeFast(rec(state.me)); if (!af) return; const tm = $("#fendTime", v).value || nowHM(); if (tm > nowHM()) return toast("That time is later than now.");
+      const end = `${todayStr()} ${tm}`, hrs = Math.round(((fastMin(end) - fastMin(af.start)) / 60) * 10) / 10;
+      if (hrs <= 0) return toast("The fast must end after it started.");
+      sendFast({ ...af, date: todayStr(), end }, hrs >= af.goal ? `🎉 ${String(hrs).replace(".", ",")} hour fast done! Habit ticked.` : `⏹️ Fast ended at ${String(hrs).replace(".", ",")} hours. Well tried; aim for ${af.goal} next time.`);
+    });
+    $("[data-fcancel]", v)?.addEventListener("click", async () => { const af = activeFast(rec(state.me)); if (af && confirm("Remove this fast?") && (await send({ member: state.me, action: "delete", type: "fasts", id: af.id }))) { render(); toast("Removed."); } });
     $$("[data-kidday]", v).forEach((b) => b.addEventListener("click", () => { state.kidDay = b.dataset.kidday; render(); }));
     $("#fbForm", v)?.addEventListener("submit", async (e) => {
       e.preventDefault(); const msg = $("#fbMsg").value.trim(); if (msg.length < 3) return toast("Please write your idea or feedback.");
@@ -2755,13 +2901,15 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
         $$("[data-customfood]", v).forEach((b) => b.addEventListener("click", () => { custom = true; $("#fresults").innerHTML = ""; $("#fcustom").classList.remove("hidden"); $("#fname").value = q.trim(); $("#fkcal").focus(); $("#fadd").disabled = false; }));
       });
       $$("[data-foodid]", v).forEach((b) => b.addEventListener("click", () => { pick(FOOD_BY_ID[b.dataset.foodid]); ff.scrollIntoView({ behavior: "smooth" }); }));
-      $$("[data-meal]", v).forEach((b) => b.addEventListener("click", () => { state.foodMeal = b.dataset.meal; $("#meal").value = b.dataset.meal; $$("[data-meal]", v).forEach((x) => x.classList.toggle("on", x === b)); $("#fadd").textContent = "Add to " + b.dataset.meal; }));
+      $$("[data-meal]", v).forEach((b) => b.addEventListener("click", () => { state.foodMeal = b.dataset.meal; $("#meal").value = b.dataset.meal;
+        { const tm = mealTime(b.dataset.meal), ft0 = $("#ftime", v); if (ft0) ft0.value = tm; const ln = $("#lateNote", v); if (ln) ln.innerHTML = tm !== nowHM() ? `Logging later? The time is set to <b>${tm}</b>. Change it if you ate at another time.` : ""; } $$("[data-meal]", v).forEach((x) => x.classList.toggle("on", x === b)); $("#fadd").textContent = "Add to " + b.dataset.meal; }));
       let pickedMeal = null;
       $("[data-scan]", v)?.addEventListener("click", scanModal);
       $$("[data-fcat]", v).forEach((b) => b.addEventListener("click", () => {
         state.foodCat = b.dataset.fcat; $$("[data-fcat]", v).forEach((x) => x.classList.toggle("on", x === b));
-        const other = state.foodCat === "other";
-        $("#step4").classList.toggle("hidden", other); $("#otherPanel").classList.toggle("hidden", !other);
+        const other = state.foodCat === "other", mixed = state.foodCat === "mixed";
+        $("#step4").classList.toggle("hidden", other || mixed); $("#otherPanel").classList.toggle("hidden", !other); $("#mixedPanel").classList.toggle("hidden", !mixed);
+        if (mixed) { picked = null; pickedMeal = null; custom = false; $("#fpicked").classList.add("hidden"); $("#fcustom").classList.add("hidden"); $("#fadd").disabled = false; return; }
         picked = null; pickedMeal = null; custom = false; $("#fpicked").classList.add("hidden"); $("#fcustom").classList.add("hidden"); $("#fadd").disabled = true;
         if (other) { $("#fsearch").value = ""; $("#fresults").innerHTML = ""; $("#fsearch").focus(); }
         else { $("#fpicklist").innerHTML = catOptions(rec(state.me), state.foodCat); $("#fpicklist").focus(); }
@@ -2787,6 +2935,15 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
         e.preventDefault();
         const tm = $("#ftime").value || nowHM(); if (tm > nowHM()) return toast("The time eaten cannot be later than now.");
         const base = { id: uid(), date: todayStr(), meal: $("#meal").value, time: tm };
+        if (state.foodCat === "mixed" && !$("#mixedPanel").classList.contains("hidden")) {
+          const kc = Number($("#mxKcal").value), plan = ($("[data-mxplan].on") || {}).dataset?.mxplan, por = ($("[data-mxpor].on") || {}).dataset?.mxpor;
+          if (!$("#mxKcal").value || !(kc > 0)) return toast("Please estimate the calories (tap a plate size).");
+          if (!plan) return toast("Was it on your diet? Tap one.");
+          if (!por) return toast("How much was it? Tap one.");
+          const desc = $("#mxName").value.trim();
+          if (await addEntry("foods", { ...base, name: `Mixed plate${desc ? ": " + desc : ""}`, kcal: kc, custom: true, mixed: true, onPlan: plan, portion: por }, `🍱 ${esc(base.meal)}: mixed plate logged (about ${fmt(kc)} kcal).${plan === "no" || por === "much" ? " Thanks for being honest: the next meal can balance it." : ""}`)) state.foodCat = "mixed";
+          return;
+        }
         if (pickedMeal) {
           const pm = pickedMeal, entries = pm.items.map(([fid, q]) => ({ id: uid(), date: todayStr(), meal: base.meal, time: tm, foodId: fid, ...(FOOD_BY_ID[fid].unit ? { amount: q } : { qty: q }) }));
           $("#fadd").disabled = true;
@@ -2922,6 +3079,7 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
     const wasChecked = dayStatus(r, entry.date).any;
     const before = dayPoints(r, entry.date);
     if (!(await send({ member: state.me, action: "add", type, entry }))) return;
+    state.formTouchedAt = 0;
     const gained = dayPoints(rec(state.me), entry.date) - before;
     const [q, who] = cheer();
     render();
@@ -2950,6 +3108,7 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
     if (tab === "home") tab = "today";
     const from = { tab: state.tab, logMode: state.logMode };
     state.jChecks = null;
+    state.formTouchedAt = 0;
     if (["food", "move", "water", "sleep", "journal"].includes(tab)) { state.logMode = tab; state.sleepH = undefined; state.sleepQ = undefined; tab = "log"; }
     if (from.tab !== tab || from.logMode !== state.logMode) { fwdStack.length = 0; navStack.push(from); if (navStack.length > 30) navStack.shift(); try { history.pushState({ sbc: navStack.length }, ""); } catch {} }
     state.tab = tab; render(); window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2974,7 +3133,7 @@ import { APP_VERSION, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, 
   document.getElementById("installBtn")?.addEventListener("click", installApp);
   updateInstallBtn(); window.matchMedia("(display-mode: standalone)").addEventListener?.("change", updateInstallBtn);
   // Links from reminders (e.g. /#food) open the right page.
-  window.addEventListener("load", () => { const h = location.hash.slice(1); if (h && ["food", "water", "move", "sleep", "journal", "admin", "board", "me", "inbox", "review"].includes(h)) setTimeout(() => { go(h); history.replaceState(null, "", "/"); }, 900); });
+  window.addEventListener("load", () => { const h = location.hash.slice(1); if (h && ["food", "water", "move", "sleep", "journal", "admin", "board", "me", "inbox", "review", "fast"].includes(h)) setTimeout(() => { go(h); history.replaceState(null, "", "/"); }, 900); });
 
   // Installable app: register the service worker and catch the install prompt (Android / desktop Chrome).
   if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));

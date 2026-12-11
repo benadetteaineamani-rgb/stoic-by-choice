@@ -57,6 +57,27 @@ Adding food: 1. meal, 2. time eaten, 3. tap a category, 4. choose the food from 
 * The latest message still shows on Home, with an "Open inbox" button.
 * People with reminders turned on also get a phone notification ("📣 Messages and announcements", on by default; it can be switched off under reminders). Tapping it opens the inbox.
 
+## ⏳ Intermittent fasting (adults only)
+
+* Set up from Home ("⏳ Intermittent fasting → Set up"): plans 12:12, 14:10, 16:8, 18:6 (hours fasting : eating window). Under 18s cannot fast in the app.
+* Start a fast with one tap: "My last meal (time)", Now, 1 or 2 hours ago. A live timer shows hours fasted, the goal and when the eating window opens. End it with Now, 30 min or 1 hour ago, or a time.
+* Counts as a habit: ⏳ Fasting appears in the habit tracker and a 7 day strip. On a day a fast reaches its goal, 2 meals in the eating window are enough for the food points (no skipped meal penalty). Eating a meal during a fast is flagged ("Ate during your fast"); drinks, supplements and medicines are fine. No extra points, so the competition stays fair.
+* Safety note in the app: not advised in pregnancy or breastfeeding, diabetes on medication or a history of eating disorders without a doctor's advice.
+
+## 🍽️ Simpler food logging, also when logging later
+
+* Each meal starts from its usual time when logged later: Breakfast 07:30, Lunch 13:00, Dinner 18:30 (Snack: now), with a note "Logging later? The time is set to 07:30". Any change is remembered for that meal for the day.
+* "🍱 Ate a mix of foods (estimate)" (step 3): for buffets, family meals and eating out. Optional description, estimated calories (Small ~300, Normal ~500, Big ~700, Very big ~1 000, or type), on the diet (yes, partly, no) and how much (too little, moderate, too much). It counts as a meal; "off the diet", "too much" and "too little" are flagged by meal.
+* "Quick: eat the same as before?" shows up to 4 recent meals (last 7 days). One tap logs all its foods to the chosen meal and time.
+
+## 🧭 Coach
+
+* The coach is now one short card: at most 3 moves for today, each one line with one button that does it (log food, water, exercise, sleep, journal, or the fast). It replaces the long catch up and insights cards. It still uses yesterday's slips, the calorie catch up, safety (eating too little, losing too fast) and the most repeated slip of the last 2 weeks.
+
+## ⏰ Time eaten stays put
+
+* The time eaten no longer jumps back to "now": the app's automatic refresh (every 15 seconds) waits while someone is filling in a form, and the chosen time is kept for the rest of the day, so several foods for the same meal can be logged without setting it again. Quick buttons set it in one tap: Now, 30 min ago, 1 hour ago, 2 hours ago.
+
 ## 🔄 Automatic updates on phones
 
 * Every release has a version number (APP_VERSION in public/core.js, matched by the service worker cache name). When a phone that has the app open is still running an older copy, it reloads itself once to pick up the new version. Bump APP_VERSION with every release.
@@ -84,7 +105,7 @@ Adding food: 1. meal, 2. time eaten, 3. tap a category, 4. choose the food from 
 ## 🎉 New week celebration and the Review tab
 
 * The first time anyone opens the app in a new challenge week, a celebration pops up with confetti: congratulations to last week's most points winner (whose weekly award opens that Tuesday) and most weight lost (a treat to themselves, not an award), and "Week N starts now. Everyone starts on 0. Anyone can win this week. Let's go!". It shows once per week on each phone.
-* Two weekly winners are celebrated: 🏆 **most points** in the week, and ⚖️ **most weight lost** in the week, shown only as a percentage of body weight (last weight logged in the week, an official weigh in first, against the last weight before the week). Everyone is ranked, under 18s included (marked 🌱); for their safety a junior's loss counts for ranking up to 1% of body weight a week, so losing faster never wins.
+* Two weekly winners are celebrated: 🏆 **most points** in the week, and ⚖️ **most weight lost** in the week, shown only as a percentage of body weight (official weigh ins only: the weigh in in that week against the previous official weigh in or the starting weight; a week with no weigh in has no weight winner). Everyone is ranked, under 18s included (marked 🌱); for their safety a junior's loss counts for ranking up to 1% of body weight a week, so losing faster never wins.
 * Every Tuesday from 07:00 (the first day of each challenge week) everyone also gets the message in their 📥 inbox and as a phone notification: both winners, congratulations, and "Everyone starts on 0 points. Anyone can win this week. Let's go!". It is sent once per week; tapping the notification opens the Review tab.
 * The new 🎉 Review tab (next to Challenge) shows the week in review, "📅 My weeks" (every past week's points, day by day) and the top scorer of every week.
 
