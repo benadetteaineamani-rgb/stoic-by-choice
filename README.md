@@ -62,13 +62,61 @@ Adding food: 1. meal, 2. time eaten, 3. tap a category, 4. choose the food from 
 * Set up from Home ("⏳ Intermittent fasting → Set up"): plans 12:12, 14:10, 16:8, 18:6 (hours fasting : eating window). Under 18s cannot fast in the app.
 * Start a fast with one tap: "My last meal (time)", Now, 1 or 2 hours ago. A live timer shows hours fasted, the goal and when the eating window opens. End it with Now, 30 min or 1 hour ago, or a time.
 * Counts as a habit: ⏳ Fasting appears in the habit tracker and a 7 day strip. On a day a fast reaches its goal, 2 meals in the eating window are enough for the food points (no skipped meal penalty). Eating a meal during a fast is flagged ("Ate during your fast"); drinks, supplements and medicines are fine. No extra points, so the competition stays fair.
+* Meals are planned by the hours fasted, so fasters are never penalised for meals they fast through: a fast under 14 hours → 3 meals; 14 to 19 hours (14:10, 16:8, 18:6) → 2 meals; 20 hours or more (20:4) → 1 meal. It applies to any day a fast touches (the day it starts, the day it ends, or while it runs), using the real hours once it has ended. The daily calorie minimum still applies for safety. A green "Fasting day" note shows on the food page.
+* "When to start": suggested from the person's usual last meal time (last 7 days, or 20:00), with when the fast ends and the eating window, plus a meal plan for the window (e.g. 2 meals at 12:00 and 18:00).
+* Fasting wheel: a live ring shows hours fasted against the goal, the stages around the ring and the current stage in the middle, what is happening in the body at that stage, an encouraging line, time to the goal and to the next stage, and all stages on tap. Stages: 0 h digesting, 4 h blood sugar settling, 8 h using stores, 12 h the fat burning (metabolic) switch, 16 h deeper fat burning, 18 h ketones rising. General guidance, timings vary (de Cabo R, Mattson MP. Effects of intermittent fasting on health, aging, and disease. N Engl J Med 2019;381:2541–2551. Anton SD et al. Flipping the metabolic switch. Obesity 2018;26:254–268).
+* Before starting, people choose why (⚖️ weight loss or 🙏🏾 religious) and the type (💧 water fast: water, black coffee, plain tea; 🌵 dry fast: nothing at all). Religious defaults to dry. On a dry fast day the water goal is halved (drunk in the eating window) and drinks during the fast are flagged.
+* Religious fasts: prayer reminders on the phone at 6 AM, 12 PM, 3 PM, 6 PM, midnight and 3 AM while the fast runs (setting "Prayer times"), the next prayer time on the wheel, and faith based encouragement. No meal or water reminders while fasting (water reminders continue on a water fast).
+* The wheel shows the stage name and an encouraging line; "What is happening in my body?" reveals the detail.
+* Fasting day rules (scorecard): the 3 food points become ⏳ "Fast 16 hours" (2 points, reached when the fast hits its goal) and 🍽️ "Eat 2 meals in your window" (1 point, with the daily calorie minimum), so the daily maximum is the same for everyone. Meals after the eating window closes are flagged. A fast stopped early is counted by its real hours (under 14 hours means 3 meals that day).
+* While fasting, everyone sees it: a ⏳ pill at the top of every page with the time left, and a banner on Home ("8 h 00 min to go · You can eat at 12:19") with a **Stop fasting** button. After stopping, the app shows the eating window (e.g. 12:00 to 20:00), the meals planned and about how many kcal each.
+* Logging a meal while fasting asks "Eating at 10:30 stops your fast. Stop it now?" and ends the fast at that time (drinks are fine on a water fast).
+* Keep going reminders on the phone (setting "Fasting"): halfway, 2 hours to go, and fast complete.
 * Safety note in the app: not advised in pregnancy or breastfeeding, diabetes on medication or a history of eating disorders without a doctor's advice.
 
 ## 🍽️ Simpler food logging, also when logging later
 
 * Each meal starts from its usual time when logged later: Breakfast 07:30, Lunch 13:00, Dinner 18:30 (Snack: now), with a note "Logging later? The time is set to 07:30". Any change is remembered for that meal for the day.
 * "🍱 Ate a mix of foods (estimate)" (step 3): for buffets, family meals and eating out. Optional description, estimated calories (Small ~300, Normal ~500, Big ~700, Very big ~1 000, or type), on the diet (yes, partly, no) and how much (too little, moderate, too much). It counts as a meal; "off the diet", "too much" and "too little" are flagged by meal.
+* Time eaten (and fast end time, and plan snack time) is picked from a dropdown: "Now", then every 15 minutes back to midnight, with AM/PM shown. The quick buttons still work.
+* 🥗 "Balance my plate" (food page, from 2 logged days): servings a day over the last 7 days for vegetables (aim 3+), protein (2+), dairy (1 to 3), fruit (1 to 2), starch (1 to 3), sweets (at most 1) and takeaways (about 1 a week), based on the South African food based dietary guidelines and the healthy plate. It names the biggest gap ("Eat more vegetables today") with 3 foods to try (2 the person already eats, 1 new, never foods off the plan); one tap picks it in the form. "See my week" reveals the bars. The coach also suggests it.
 * "Quick: eat the same as before?" shows up to 4 recent meals (last 7 days). One tap logs all its foods to the chosen meal and time.
+
+## 💛 "I'm struggling"
+
+* A button on the coach card (and on the juniors' Home) asks what is hard: cravings, tired, low mood or stress, no time, lost motivation, hungry, pain or injury, scale not moving, something else, with an optional note.
+* The coach then becomes "Your support plan" for 3 days: three small steps built from the person's own habits (e.g. their average sleep or water, their most common slip, their "why" from the profile), each with one button. Low mood also shows helplines: SADAG Suicide Crisis Helpline 0800 567 567 (24 hours), Cipla Mental Health Helpline 0800 456 789, and Childline 116 for under 18s. "Ask Dr Benadette" opens a message; "I'm feeling better" ends the plan.
+* Dr Benadette gets a phone notification and an admin alert ("💛 Peter said they are struggling (cravings)…"); parents get it too for under 18s.
+
+## ✂️ Short words, more on tap
+
+* Everywhere in the app, long notes show only their first 2 lines with "More ›" to reveal the rest. New texts are written short.
+
+## 🎯 What can I lose? (adults)
+
+* Home card → planner with 4 dropdowns: food (eat as now, or 250, 500, 750 kcal less a day), exercise (none to 60 minutes daily), sleep (6, 7, 8+ hours) and fasting (none, 14:10, 16:8). The result updates at once: kg a week, kg by the finale and the weight then, and when the goal weight is reached. "How this adds up" reveals the sums.
+* The maths: 7 700 kcal ≈ 1 kg; exercise kcal from METs and the person's weight; short sleep (6 hours) costs about 250 kcal a day in extra hunger (Al Khatib et al., Eur J Clin Nutr 2017); fasting adds about 350 kcal a day eaten less when food is not otherwise cut (Gabel et al., Nutr Healthy Aging 2018), 100 when it is. Eating is never planned below the calorie floor (1 200 women, 1 500 men) and loss is capped at a safe 1 kg a week (NHS). Under 18s see habits, not kilograms.
+* "✅ I commit to this plan" saves it (and switches on the fasting plan if chosen). Home then shows "My commitment" with this week's exercise minutes, nights of good sleep and fasting days against the plan, and progress since committing.
+
+## ⚠️ Habit nags
+
+* Home shows "This week, watch out": the most important gaps from the last 7 days, e.g. "Not enough vegetables (0,4 a day)", "Not enough protein", "Too many sweets", "Too many takeaways", "Too much starch" or "Too much fruit", "Not sleeping enough (6 hours a night)", "Not drinking enough water", "Not moving enough", "Not logging every day". Two show; the rest on tap. Each opens the page to fix it.
+* One nag a day as a phone notification at 17:00 (setting "One habit reminder a day").
+
+## 🧠 Mind game: beat the craving (urge surfing)
+
+* Home card (and "🌊 Hungry?" on the fasting banner): pick what is tempting (something sweet, chips, a takeaway, a second helping, a late night snack, breaking a fast early, boredom eating, skipping exercise), rate how strong (1 to 10), then ride a 10 minute wave: a draining wave timer and one small task at a time (a glass of water, slow breathing, 10 squats, name 5 things you see, walk away, message a buddy, brush teeth or chew gum, write your why). Each task done adds a 🛡️. After 3 minutes they can finish early.
+* Then: how strong now, and "🛡️ I won" or "😔 I gave in". A win shows the reward: kcal not eaten and grams not gained (e.g. a sweet: 250 kcal, 32 g), confetti, and the willpower level: 🌱 Seedling → 🛡️ Bronze (3 wins) → 🥈 Silver (8) → 🥇 Gold (15) → 🦁 Lion heart (30) → 👑 Master of self (50). The Home card keeps the totals: temptations beaten, kcal not eaten, kg not gained, wins this week. Giving in is met kindly, with a prompt to log it honestly.
+* Hook design (trigger → action → reward → investment, as social apps use it, pointed at good habits): social proof ("🔥 The group beat 12 cravings this week"), a win streak (loss aversion: "Don't break the streak"), a surprise reward on every win (a Stoic card, a mystery shield, a brain fact, a word from future you), levels, a Victory wall where people can share wins and cheer each other (👏🏾, with a phone notification), and an investment step (how I feel, what I will do next time).
+* The coach works hard during the wave: a new line every 20 seconds and after each task, built from the person's own history ("You have beaten something sweet 4 times before", "Last time stress hit, you won in 6 minutes", the walk needed to undo the kcal, their goal weight and their own "why", the group's wins, Marcus Aurelius). It learns the danger hour and main trigger and sends a "🧭 Danger hour coming" notification 30 minutes before.
+* No typing: what tempted, what set it off (stress, boredom, tiredness, seeing food, people eating, habit, real hunger, feeling down, celebrating), where (home, work, school, out, on the road, shops), how strong, how I feel and "next time I will" are all taps. The app writes each one as a story ("On Monday at 16:20 at work, stress pulled me towards something sweet (8/10). I rode the wave for 6 minutes…"). 📖 "My Stoic by Choice story" collects them in weekly chapters, with a WhatsApp share.
+* Based on urge surfing (Marlatt; Bowen and Marlatt, Psychology of Addictive Behaviors 2009): cravings rise, peak and pass, often within 10 to 20 minutes. No leaderboard points, so it stays honest.
+
+## 🧠 Master your mind board, and sharing outside the app
+
+* A board everyone in the app can see (Board tab → "🧠 Master your mind", Home card, or #mind): the mind game stories people choose to post, newest first, as wins 🛡️ or lessons 💛, with name, picture, willpower level, caption, the story, strength before and after, minutes and kcal not eaten. Group totals at the top (cravings beaten this week, weight not gained together, top 3 fighters). Filter: all, wins, lessons. React with 👏🏾 💪🏾 🔥 🙏🏾 (one each; the person gets a notification).
+* Posting is a choice at the end of every game, for wins and lessons, with a caption from a list (Proud of this, That was a hard one, Lesson learned, Who's with me?, Day one again, Grateful). Old stories can be posted or taken down from "📖 My story". Nothing is typed.
+* 📤 Share outside: the app makes a branded picture of the story (Stoic by Choice, Master your mind, the story, kcal not eaten, #StoicByChoice #MasterYourMind) and opens the phone's own share sheet (WhatsApp, Instagram, Facebook, TikTok, email…). Where that is not available: WhatsApp, Facebook, X, LinkedIn, copy text, or save the picture. People can only share their own stories.
 
 ## 🧭 Coach
 

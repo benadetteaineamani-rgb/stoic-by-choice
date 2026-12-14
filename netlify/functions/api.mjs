@@ -200,6 +200,23 @@ async function buildState(viewer, { adminView = false } = {}) {
     // Inbox: every message ever sent to this person or to everyone (kept even after the Home banner date ends).
     myFeedback: viewer.memberId ? ((await getJ("_feedback")) || []).filter((f) => f.memberId === viewer.memberId).slice(-30).reverse().map((f) => ({ id: f.id, area: f.area, message: f.message, date: f.date, status: f.status, reply: f.reply })) : [],
     weekReview,
+    // Victory wall: shared wins over cravings (last 14 days), and how many the whole group beat this week.
+    victories: await (async () => {
+      const vc = (await getJ("_vcheers")) || [], list = []; let week = 0, kcal = 0; const top = {};
+      for (const p of participants) {
+        const rr = records[p.memberId]; if (!rr) continue;
+        for (const x of rr.urges || []) {
+          if (x.won && x.date > addDays(t, -7)) { week++; kcal += x.kcal || 0; top[p.memberId] = (top[p.memberId] || 0) + 1; }
+          if (x.share && x.date > addDays(t, -30)) {
+            const rc = vc.filter((c) => c.id === x.id), reacts = {}; rc.forEach((c) => { const e = c.emoji || "👏🏾"; reacts[e] = (reacts[e] || 0) + 1; });
+            list.push({ id: x.id, member: p.memberId, name: (p.name || "").split(" ")[0], avatar: p.avatar, kind: x.kind, date: x.date, time: x.time, mins: Math.max(1, x.mins || 1), before: x.before, after: x.after, won: !!x.won, kcal: x.kcal || 0, tasks: x.tasks || 0,
+              where: x.where, trigger: x.trigger, feel: x.feel, next: x.next, caption: x.caption, cheers: rc.length, reacts, cheered: rc.some((c) => c.from === viewer.memberId), wins: (rr.urges || []).filter((u) => u.won).length });
+          }
+        }
+      }
+      const fighters = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, n]) => ({ id, n, name: ((participants.find((p) => p.memberId === id) || {}).name || "").split(" ")[0] }));
+      return { week, kcal, fighters, list: list.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).slice(0, 60) };
+    })(),
     feedbackAreas: FEEDBACK_AREAS,
     myChildren: await (async () => {
       const kids = (viewer.memberId && childrenByParent(config, accounts)[viewer.memberId]) || [];
@@ -248,7 +265,7 @@ async function markJoined(memberId) {
 
 // ---------- validation of participant entries ----------
 const ABOUT_KEYS = ["favFoods", "favExercise", "biggestChallenge", "motivation", "support"];
-const TYPES = ["foods", "exercises", "weights", "treats", "tasks", "reflections", "challenges", "water", "sleep", "steps", "checkins", "measures", "routine", "quick", "fasts"];
+const TYPES = ["foods", "exercises", "weights", "treats", "tasks", "reflections", "challenges", "water", "sleep", "steps", "checkins", "measures", "routine", "quick", "fasts", "struggles", "urges"];
 function cleanEntry(type, e = {}, today) {
   const base = { id: str(e.id, 40) || rid(6), date: isDate(e.date) ? e.date : null };
   if (!base.date || base.date > today || base.date < "2026-11-01") throw httpErr(400, "That date cannot be used.");
@@ -281,6 +298,21 @@ function cleanFood(e, base, today) {
   }
 }
 function cleanOther(type, e, base, today) {
+  if (type === "urges") {
+    // Mind game: one temptation faced (urge surfing). kcal is what giving in would have cost (shown as "saved" when won).
+    const kinds = { sweets: 250, chips: 200, takeaway: 700, seconds: 300, late: 200, fasthunger: 300, boredom: 200, skipmove: 0 };
+    if (!(e.kind in kinds)) throw httpErr(400, "Please choose what is tempting you.");
+    const n = (x) => Math.max(1, Math.min(10, Math.round(Number(x) || 5)));
+    const pick = (v, list) => (list.includes(v) ? v : null);
+    return { ...base, kind: e.kind, before: n(e.before), after: n(e.after), won: !!e.won, kcal: e.won ? kinds[e.kind] : 0, mins: Math.max(0, Math.min(60, Math.round(Number(e.mins) || 0))), tasks: Math.max(0, Math.min(10, Number(e.tasks) || 0)), time: saTime(),
+      where: pick(e.where, ["home", "work", "school", "out", "road", "shops"]), trigger: pick(e.trigger, ["stress", "bored", "tired", "saw", "people", "habit", "hungry", "sad", "party"]),
+      feel: pick(e.feel, ["proud", "strong", "calm", "control", "surprised", "determined", "okay", "disappointed", "guilty"]), next: pick(e.next, ["water", "walk", "house", "meal", "sleep", "buddy", "snack"]), share: !!e.share, caption: pick(e.caption, CAPTIONS) };
+  }
+  if (type === "struggles") {
+    const kinds = ["cravings", "tired", "mood", "time", "motivation", "hungry", "pain", "scale", "other", "better"];
+    if (!kinds.includes(e.kind)) throw httpErr(400, "Please choose what is hard.");
+    return { ...base, kind: e.kind, note: str(e.note, 200), time: saTime() };
+  }
   if (type === "fasts") {
     // A fast: when eating stopped, and (once it is over) when it was broken. Saved on the day it is logged; it can start the evening before.
     const re = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/, now = today + " " + saTime(), start = String(e.start || ""), end = e.end ? String(e.end) : null;
@@ -288,7 +320,9 @@ function cleanOther(type, e, base, today) {
     if (start > now || (end && end > now)) throw httpErr(400, "That time is later than now.");
     if (fastMin(now) - fastMin(start) > 48 * 60) throw httpErr(400, "A fast can start at most 2 days ago.");
     if (end && end <= start) throw httpErr(400, "The fast must end after it started.");
-    return { ...base, start, end, goal: Math.max(12, Math.min(20, Number(e.goal) || 16)) };
+    // kind: water fast (water, black coffee, plain tea allowed) or dry fast (nothing at all). purpose: weight loss or religious.
+    const purpose = e.purpose === "religious" ? "religious" : "weight", kind = e.kind === "dry" ? "dry" : "water";
+    return { ...base, start, end, goal: Math.max(12, Math.min(20, Number(e.goal) || 16)), kind, purpose };
   }
   if (type === "quick") {
     const meal = ["little", "ok", "much", "skip"], counts = Array.from({ length: 16 }, (_, i) => String(i));
@@ -410,11 +444,27 @@ async function handleData(req, body) {
     };
     if (!r.profile.startWeight && num(p.startWeight, 20, 400)) r.profile.startWeight = num(p.startWeight, 20, 400); // only the first time
     for (const k of ABOUT_KEYS) if (k in p) r.profile[k] = str(p[k], 200);
+    // "What can I lose?" commitment: the choices and the weekly loss they add up to.
+    if ("commit" in p) {
+      const c = p.commit || null;
+      const old = r.profile.commit, same = old && c && ["diet", "exMin", "exKind", "sleep", "fast"].every((k) => String(old[k] ?? "") === String(c[k] ?? ""));
+      if (same) { /* re-saved with the profile: keep the original commitment date and starting weight */ }
+      else r.profile.commit = c ? { diet: Math.max(0, Math.min(1000, Number(c.diet) || 0)), exMin: Math.max(0, Math.min(600, Number(c.exMin) || 0)), exKind: str(c.exKind, 20), sleep: Math.max(5, Math.min(10, Number(c.sleep) || 7)), fast: FAST_PLANS[c.fast] ? c.fast : "", weekly: Math.max(0, Math.min(1.5, Number(c.weekly) || 0)), date: today, startKg: Number(c.startKg) || null } : null;
+    }
     // Intermittent fasting plan: adults only (not advised for children and teenagers).
     if ("fastPlan" in p) { const minor = (r.profile.age && r.profile.age < 18) || (!r.profile.age && r.profile.junior); r.profile.fastPlan = !minor && FAST_PLANS[p.fastPlan] ? p.fastPlan : ""; }
   } else if (body.action === "add" && TYPES.includes(body.type)) {
     const e = cleanEntry(body.type, body.entry, today);
     if (body.type === "routine") r.routine = (r.routine || []).filter((x) => !(x.date === e.date && x.kind === e.kind));
+    if (body.type === "struggles" && e.kind !== "better") {
+      // Tell the administrator (and the parents of an under 18) so someone can reach out.
+      const LBL = { cravings: "cravings", tired: "tiredness", mood: "low mood or stress", time: "no time", motivation: "motivation", hungry: "hunger", pain: "pain or injury", scale: "the scale not moving", other: "something else" };
+      try {
+        const accounts = await listAccounts(), cfg = await getConfig(), first = acct.name.split(" ")[0], targets = accounts.filter((a) => a.role === "admin").map((a) => a.id);
+        if ((r.profile.age && r.profile.age < 18) || (!r.profile.age && r.profile.junior)) for (const [pid, kids] of Object.entries(childrenByParent(cfg, accounts))) if (kids.includes(acct.memberId)) { const pa = accounts.find((a) => a.memberId === pid); if (pa) targets.push(pa.id); }
+        for (const id of [...new Set(targets)]) { if (id === acct.id) continue; const rec = await getJ("push/" + id); if (rec && rec.subs && rec.subs.length && { ...DEFAULT_PUSH_PREFS, ...(rec.prefs || {}) }.alerts !== false) await sendPush(id, rec, { title: `💛 ${first} is struggling`, body: `With ${LBL[e.kind]}${e.note ? ": " + e.note.slice(0, 80) : ""}. A kind word or call can help.`, url: "/#admin" }); }
+      } catch (err) { console.log("struggle push failed", err.message); }
+    }
     if (body.type === "fasts") {
       // Ending or correcting a fast replaces it (even if it was started yesterday); only one fast can be running.
       const old = (r.fasts || []).find((x) => x.id === e.id);
@@ -452,6 +502,20 @@ async function handleData(req, body) {
         await sendPush(ad.id, rec, { title: "💡 Feedback from " + acct.name.split(" ")[0], body: `${x.area}: ${x.message.slice(0, 120)}`, url: "/#admin" });
       }
     } catch (e) { console.log("feedback push failed", e.message); }
+    return json(await buildState(acct));
+  } else if (body.action === "postStory") {
+    // Post (or take down) one of my mind game stories on the "Master your mind" board.
+    const x = (r.urges || []).find((u) => u.id === str(body.id, 40)); if (!x) throw httpErr(404, "Story not found.");
+    x.share = body.post !== false; if (CAPTIONS.includes(body.caption)) x.caption = body.caption;
+    await saveRecord(acct.memberId, r); return json(await buildState(acct));
+  } else if (body.action === "vcheer") {
+    // React to a story on the "Master your mind" board (one reaction each).
+    const id = str(body.id, 40), to = str(body.to, 40), vc = (await getJ("_vcheers")) || [], emoji = MIND_REACTS.includes(body.emoji) ? body.emoji : "👏🏾";
+    if (!id || !to || to === acct.memberId) throw httpErr(400, "Choose a story to cheer.");
+    if (!vc.some((c) => c.id === id && c.from === acct.memberId)) {
+      vc.push({ id, from: acct.memberId, to, date: today, emoji }); await setJ("_vcheers", vc.slice(-5000));
+      try { const tAcct = (await listAccounts()).find((a) => a.memberId === to), rec = tAcct && (await getJ("push/" + tAcct.id)); if (rec && rec.subs && rec.subs.length && { ...DEFAULT_PUSH_PREFS, ...(rec.prefs || {}) }.messages !== false) await sendPush(tAcct.id, rec, { title: "👏🏾 Someone cheered your victory", body: `${acct.name.split(" ")[0]} cheered you for beating a craving. Keep going!`, url: "/#story" }); } catch {}
+    }
     return json(await buildState(acct));
   } else if (body.action === "cheer") {
     const to = str(body.to, 40), cheers = (await getJ("_cheers")) || [];
@@ -725,8 +789,11 @@ const fmtDay = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-ZA", { w
 function parentMessage(reports) {
   return reports.map((c) => `${c.name}: ${c.flags.length ? c.flags.length + " flag" + (c.flags.length === 1 ? "" : "s") : "no flags ✅"}\n` + c.flags.map((f) => `⚠️ ${f.label}: ${f.how}`).join("\n") + (c.good.length ? `\n✅ Well done: ${c.good.join(", ")}` : "")).join("\n\n");
 }
+// Captions people can add when posting to the "Master your mind" board (tap only, no typing).
+const CAPTIONS = ["proud", "hard", "lesson", "withme", "day1", "grateful"];
+const MIND_REACTS = ["👏🏾", "💪🏾", "🔥", "🙏🏾"];
 const FEEDBACK_AREAS = ["Food logging", "Exercise", "Water and sleep", "Points and awards", "Leaderboard", "Reminders", "Coach and challenges", "Profile and progress", "Something is not working", "New feature idea", "Other"];
-const DEFAULT_PUSH_PREFS = { messages: true, meals: true, water: true, night: true, weighin: true, nudge: true, vitamin: true, meditate: true, journal: true, alerts: true };
+const DEFAULT_PUSH_PREFS = { messages: true, prayer: true, fasting: true, nags: true, meals: true, water: true, night: true, weighin: true, nudge: true, vitamin: true, meditate: true, journal: true, alerts: true };
 const cleanPrefs = (p) => Object.fromEntries(Object.keys(DEFAULT_PUSH_PREFS).map((k) => [k, p[k] !== false]));
 async function vapid() {
   let v = await getJ("_vapid");
@@ -846,15 +913,34 @@ export async function runScheduled(nowHM = env("TEST_TIME") || saTime()) {
     const send = async (key, title, body, url = "/") => { if (sent.includes(key)) return; if (await sendPush(id, rec, { title, body, url })) { sent.push(key); out.sent.push([rec.name, key]); } };
     const r = rec.memberId ? await getRecord(rec.memberId) : null;
     if (r) {
+      // A running fast: no meal or water nagging while fasting (water still for water fasts); prayer times for religious fasts.
+      const af = (r.fasts || []).find((x) => !x.end), fasting = !!af, dry = fasting && af.kind === "dry";
+      if (fasting && af.purpose === "religious" && prefs.prayer) for (const [hm, nm] of [["00:00", "midnight"], ["03:00", "3 AM"], ["06:00", "6 AM"], ["12:00", "midday"], ["15:00", "3 PM"], ["18:00", "6 PM"]]) if (due(hm)) await send("pray" + hm, "🙏🏾 Time to pray", `It is ${nm}. Take a moment to pray. Your fast is an offering; stay strong in faith.`, "/");
+      // Keep going: halfway, 2 hours to go, and goal reached (each sent once, in a 30 minute window).
+      if (fasting && prefs.fasting) {
+        const h = (fastMin(today + " " + saTime()) - fastMin(af.start)) / 60, g = af.goal || 16, opens = new Date((fastMin(af.start) + g * 60) * 60000).toISOString().slice(11, 16);
+        const rel = af.purpose === "religious";
+        if (h >= g / 2 && h < g / 2 + 0.5) await send("fhalf" + af.id, "⏳ Halfway there!", `${Math.round(g / 2)} hours done, ${Math.round(g / 2)} to go. You can eat at ${opens}. ${rel ? "Stay strong in prayer." : "Keep going!"}`, "/");
+        if (h >= g - 2 && h < g - 1.5) await send("f2h" + af.id, "⏳ 2 hours to go", `Almost there. You can eat at ${opens}. ${af.kind === "dry" ? "Stay strong." : "Sip water and stay busy."}`, "/");
+        if (h >= g && h < g + 0.5) await send("fdone" + af.id, "🎉 Fast complete!", `${g} hours done. Open the app, stop your fast and break it with a proper meal.`, "/");
+      }
+      // Danger hour: 30 minutes before the hour cravings usually hit (from the mind game history), a short pre-commitment.
+      if (prefs.nags && (r.urges || []).length >= 3) {
+        const c = {}; for (const x of r.urges) { const h = (x.time || "").slice(0, 2); if (h) c[h] = (c[h] || 0) + 1; }
+        const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
+        if (top && top[1] >= 2) { const hh = Number(top[0]), at = `${String((hh + 23) % 24).padStart(2, "0")}:30`; if (due(at)) await send("danger", "🧭 Danger hour coming", `Cravings often hit you around ${top[0]}:00. Drink a glass of water now and have your plan ready. You've got this.`, "/#story"); }
+      }
+      // One habit nag a day at 17:00: the most important thing missing this week.
+      if (prefs.nags && due("17:00")) { const ng = engine.nags(r, today)[0]; if (ng) await send("nag", `${ng.icon} ${ng.text}`, `${ng.fix}. You can do it!`, "/#" + ng.go); }
       const ea = engine.eating(r, today), slots = new Set(r.foods.filter((f) => f.date === today).map((f) => ({ Breakfast: 1, "Meal 1": 1, Lunch: 2, "Meal 2": 2, Dinner: 3, "Meal 3": 3 })[f.meal]).filter(Boolean));
       const g = engine.glasses(r, today), wt = engine.waterTarget(), any = engine.dayStatus(r, today).any;
-      if (prefs.meals) {
+      if (prefs.meals && !fasting) {
         if (due("08:00") && !slots.has(1)) await send("m1", "🌅 Breakfast", "Log your breakfast (Meal 1) with the time you ate it.", "/#food");
         if (due("13:00") && !slots.has(2)) await send("m2", "☀️ Lunch", "Log your lunch (Meal 2). About 5 hours after breakfast.", "/#food");
         if (due("18:30") && !slots.has(3)) await send("m3", "🌙 Dinner", "Log your dinner (Meal 3). Last meal before 9 PM.", "/#food");
       }
-      if (prefs.water) for (const [hm, part] of [["10:30", 2], ["14:30", 4], ["17:30", 6]]) if (due(hm) && g < part) await send("w" + hm, "🥛 Water", `${g} of ${wt} glasses so far. Time for a glass (250 ml).`, "/#water");
-      if (prefs.night && due("20:15") && ea.meals < 3) await send("night", "🕘 Last meal before 9 PM", `You have logged ${ea.meals} of 3 meals. Eat and log dinner before 9 PM.`, "/#food");
+      if (prefs.water && !dry) for (const [hm, part] of [["10:30", 2], ["14:30", 4], ["17:30", 6]]) if (due(hm) && g < part) await send("w" + hm, "🥛 Water", `${g} of ${wt} glasses so far. Time for a glass (250 ml).`, "/#water");
+      if (prefs.night && !fasting && due("20:15") && ea.meals < (ea.need || 3)) await send("night", "🕘 Last meal before 9 PM", `You have logged ${ea.meals} of ${ea.need || 3} meals. Eat and log dinner before 9 PM.`, "/#food");
       if (prefs.nudge && due("20:00") && !any) await send("nudge", "👋🏾 Check in today", "Nothing logged yet today. A day with nothing logged costs 10 points at midnight.", "/");
       const done = (k) => (r.routine || []).some((x) => x.date === today && x.kind === k);
       const vit = done("vitamin") || r.foods.some((f) => f.date === today && /^(centrum|vitamins|vitc)$/.test(f.foodId || ""));
@@ -883,6 +969,8 @@ async function safetyAlerts(engine, today) {
     }
     const wv = r.weights.filter((w) => w.verified).sort((x, y) => x.date.localeCompare(y.date));
     if (wv.length >= 2) { const [p, c] = wv.slice(-2), weeks = Math.max(1, (new Date(c.date) - new Date(p.date)) / 6048e5), rate = (p.kg - c.kg) / weeks; if (rate > engine.maxRate(r) + 0.05) out.push({ level: "high", who: name, text: `${name} lost ${rate.toFixed(1)} kg a week (safe pace ${engine.maxRate(r)} kg)` }); }
+    const sg = engine.struggling(r, today);
+    if (sg) out.push({ level: sg.kind === "mood" ? "high" : "medium", who: name, text: `💛 ${name} said they are struggling (${({ cravings: "cravings", tired: "tired", mood: "low mood or stress", time: "no time", motivation: "motivation", hungry: "hungry", pain: "pain or injury", scale: "scale not moving", other: "other" })[sg.kind]}) on ${sg.date}${sg.note ? ': "' + sg.note.slice(0, 80) + '"' : ""}. Reach out with a call or message.` });
     if (r.profile.joinedDate && r.profile.joinedDate <= y3 && ![y1, y2, y3].some((d) => engine.dayStatus(r, d).any)) out.push({ level: "medium", who: name, text: `${name} has not logged for 3 days` });
   }
   return out;
