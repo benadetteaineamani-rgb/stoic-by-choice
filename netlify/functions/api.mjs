@@ -12,7 +12,7 @@
 //   SESSION_SECRET  long random text used to sign sign in tokens
 import crypto from "node:crypto";
 import { getStore } from "@netlify/blobs";
-import { JOURNAL_CHECKS, makeEngine, DEFAULT_CONFIG, DEFAULT_SETTINGS, AVATARS, PRIVATE_FIELDS, SEALED_FIELDS, finaleTime, normRecord, POINTS_VERSION, APP_VERSION, FAST_PLANS, fastMin, todaySA as realToday, addDays } from "../../public/core.js";
+import { JOURNAL_CHECKS, makeEngine, DEFAULT_CONFIG, DEFAULT_SETTINGS, AVATARS, PRIVATE_FIELDS, SEALED_FIELDS, finaleTime, normRecord, POINTS_VERSION, APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, todaySA as realToday, addDays, diffDays } from "../../public/core.js";
 import { FOOD_BY_ID } from "../../public/foods.js";
 import webpush from "web-push";
 
@@ -452,7 +452,8 @@ async function handleData(req, body) {
       else r.profile.commit = c ? { diet: Math.max(0, Math.min(1000, Number(c.diet) || 0)), exMin: Math.max(0, Math.min(600, Number(c.exMin) || 0)), exKind: str(c.exKind, 20), sleep: Math.max(5, Math.min(10, Number(c.sleep) || 7)), fast: FAST_PLANS[c.fast] ? c.fast : "", weekly: Math.max(0, Math.min(1.5, Number(c.weekly) || 0)), date: today, startKg: Number(c.startKg) || null } : null;
     }
     // Intermittent fasting plan: adults only (not advised for children and teenagers).
-    if ("fastPlan" in p) { const minor = (r.profile.age && r.profile.age < 18) || (!r.profile.age && r.profile.junior); r.profile.fastPlan = !minor && FAST_PLANS[p.fastPlan] ? p.fastPlan : ""; }
+    // Fasting plan: the same plans for everyone (under 18s are monitored by the administrator and their parents).
+    if ("fastPlan" in p) r.profile.fastPlan = FAST_PLANS[p.fastPlan] ? p.fastPlan : "";
   } else if (body.action === "add" && TYPES.includes(body.type)) {
     const e = cleanEntry(body.type, body.entry, today);
     if (body.type === "routine") r.routine = (r.routine || []).filter((x) => !(x.date === e.date && x.kind === e.kind));
@@ -462,7 +463,7 @@ async function handleData(req, body) {
       try {
         const accounts = await listAccounts(), cfg = await getConfig(), first = acct.name.split(" ")[0], targets = accounts.filter((a) => a.role === "admin").map((a) => a.id);
         if ((r.profile.age && r.profile.age < 18) || (!r.profile.age && r.profile.junior)) for (const [pid, kids] of Object.entries(childrenByParent(cfg, accounts))) if (kids.includes(acct.memberId)) { const pa = accounts.find((a) => a.memberId === pid); if (pa) targets.push(pa.id); }
-        for (const id of [...new Set(targets)]) { if (id === acct.id) continue; const rec = await getJ("push/" + id); if (rec && rec.subs && rec.subs.length && { ...DEFAULT_PUSH_PREFS, ...(rec.prefs || {}) }.alerts !== false) await sendPush(id, rec, { title: `💛 ${first} is struggling`, body: `With ${LBL[e.kind]}${e.note ? ": " + e.note.slice(0, 80) : ""}. A kind word or call can help.`, url: "/#admin" }); }
+        for (const id of [...new Set(targets)]) { if (id === acct.id) continue; const rec = await getJ("push/" + id); if (rec && rec.subs && rec.subs.length && { ...DEFAULT_PUSH_PREFS, ...(rec.prefs || {}) }.alerts !== false) await sendPush(id, rec, { title: `💛 ${first} is struggling`, body: `${LBL[e.kind]}${e.note ? ": " + e.note.slice(0, 60) : ""}`, url: "/#admin" }); }
       } catch (err) { console.log("struggle push failed", err.message); }
     }
     if (body.type === "fasts") {
@@ -471,6 +472,12 @@ async function handleData(req, body) {
       if (old && old.end && old.date !== today) throw httpErr(400, "Past fasts are locked.");
       r.fasts = (r.fasts || []).filter((x) => x.id !== e.id);
       if (!e.end && r.fasts.some((x) => !x.end)) throw httpErr(400, "You already have a fast running.");
+      // Under 18s fast with the same rules as adults; their parents are told when a fast starts, so they can monitor it.
+      const minor = (r.profile.age && r.profile.age < 18) || (!r.profile.age && r.profile.junior);
+      if (minor && !e.end && !old) try {
+        const accounts = await listAccounts(), cfg = await getConfig();
+        for (const [pid, kids] of Object.entries(childrenByParent(cfg, accounts))) if (kids.includes(acct.memberId)) { const pa = accounts.find((a) => a.memberId === pid), rec = pa && (await getJ("push/" + pa.id)); if (rec && rec.subs && rec.subs.length) await sendPush(pa.id, rec, { title: `⏳ ${acct.name.split(" ")[0]}: ${e.goal} h ${e.kind === "dry" ? "DRY fast" : "water fast"}`, body: `Ends ${new Date((fastMin(e.start) + e.goal * 60) * 60000).toISOString().slice(11, 16)}${e.kind === "dry" ? " · no water" : ""}`, url: "/" }); }
+      } catch (err) { console.log("parent fast push failed", err.message); }
     }
     if (body.type === "quick") r.quick = (r.quick || []).filter((x) => !(x.date === e.date && x.kind === e.kind)); // one answer per habit per day; tapping again changes it
     // Honesty rule: entries can only be made for today (South African time). No back dating, no future dates.
@@ -709,7 +716,8 @@ async function handleAdmin(req, body) {
       const r = await getRecord(e.memberId);
       if (!date) { r.profile.startWeight = kg; r.weights = r.weights.filter((w) => w.date !== "2026-11-14"); r.weights.push({ id: "start-2026-11-14", date: "2026-11-14", kg, verified: true }); }
       else {
-        r.weights = r.weights.filter((w) => w.date !== date); r.weights.push({ id: rid(6), date, kg, verified: true });
+        // A weight saved for a past weigh in is a catch up: it counts for that weigh in, and the day it was taken is kept.
+        r.weights = r.weights.filter((w) => w.date !== date); r.weights.push({ id: rid(6), date, kg, verified: true, ...(date < todaySA() ? { late: todaySA() } : {}) });
         const waistCm = num(e.waistCm, 40, 220), hipCm = num(e.hipCm, 40, 250);
         if (waistCm || hipCm) { r.measures = (r.measures || []).filter((m) => !(m.date === date && m.verified)); r.measures.push({ id: rid(6), date, waistCm, hipCm, verified: true }); }
       }
@@ -787,7 +795,8 @@ function weekReviewFrom(engine, participants, records, summaries, results, today
 }
 const fmtDay = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 function parentMessage(reports) {
-  return reports.map((c) => `${c.name}: ${c.flags.length ? c.flags.length + " flag" + (c.flags.length === 1 ? "" : "s") : "no flags ✅"}\n` + c.flags.map((f) => `⚠️ ${f.label}: ${f.how}`).join("\n") + (c.good.length ? `\n✅ Well done: ${c.good.join(", ")}` : "")).join("\n\n");
+  // Short: only what needs attention, then one line of what went well.
+  return reports.map((c) => `${c.name}: ${c.flags.length ? c.flags.map((f) => "⚠️ " + f.label).join(" · ") : "✅ all good"}${c.good.length && c.flags.length ? `\n✅ ${c.good.slice(0, 2).join(", ")}` : ""}`).join("\n\n");
 }
 // Captions people can add when posting to the "Master your mind" board (tap only, no typing).
 const CAPTIONS = ["proud", "hard", "lesson", "withme", "day1", "grateful"];
@@ -898,10 +907,10 @@ export async function runScheduled(nowHM = env("TEST_TIME") || saTime()) {
     for (const [pid, kids] of Object.entries(childrenByParent(config, accounts))) {
       const reps = []; for (const k of kids) reps.push(childDay(engine, await getRecord(k), y));
       const n = reps.reduce((a, c) => a + c.flags.length, 0); if (!n) continue;
-      const x = { id: rid(6), title: `👨‍👩‍👧 For your attention: ${reps.filter((c) => c.flags.length).map((c) => c.name).join(", ")} (${fmtDay(y)})`, message: parentMessage(reps) + "\n\nFrom the app logs. A kind word helps more than a telling off.", to: pid, until: null, date: today, time: nowHM, by: SENDER_SIGNATURE, kind: "parent" };
+      const x = { id: rid(6), title: `👨‍👩‍👧 For your attention: ${reps.filter((c) => c.flags.length).map((c) => c.name).join(", ")} (${fmtDay(y)})`, message: parentMessage(reps), to: pid, until: null, date: today, time: nowHM, by: SENDER_SIGNATURE, kind: "parent" };
       anns.push(x); out.parents.push([pid, n]);
       const acct = accounts.find((a) => a.memberId === pid), rec = acct && (await getJ("push/" + acct.id));
-      if (rec && rec.subs && rec.subs.length && { ...DEFAULT_PUSH_PREFS, ...(rec.prefs || {}) }.messages !== false) await sendPush(acct.id, rec, { title: x.title, body: `${n} habit flag${n === 1 ? "" : "s"} from yesterday. Tap to see.`, url: "/#inbox" });
+      if (rec && rec.subs && rec.subs.length && { ...DEFAULT_PUSH_PREFS, ...(rec.prefs || {}) }.messages !== false) await sendPush(acct.id, rec, { title: x.title, body: reps.filter((c) => c.flags.length).map((c) => `${c.name}: ${c.flags.slice(0, 2).map((f) => f.label.toLowerCase()).join(", ")}`).join(" · "), url: "/#inbox" });
     }
     await setJ("_announcements", anns.slice(-200));
   }
@@ -915,39 +924,43 @@ export async function runScheduled(nowHM = env("TEST_TIME") || saTime()) {
     if (r) {
       // A running fast: no meal or water nagging while fasting (water still for water fasts); prayer times for religious fasts.
       const af = (r.fasts || []).find((x) => !x.end), fasting = !!af, dry = fasting && af.kind === "dry";
-      if (fasting && af.purpose === "religious" && prefs.prayer) for (const [hm, nm] of [["00:00", "midnight"], ["03:00", "3 AM"], ["06:00", "6 AM"], ["12:00", "midday"], ["15:00", "3 PM"], ["18:00", "6 PM"]]) if (due(hm)) await send("pray" + hm, "🙏🏾 Time to pray", `It is ${nm}. Take a moment to pray. Your fast is an offering; stay strong in faith.`, "/");
+      if (fasting && af.purpose === "religious" && prefs.prayer) for (const [hm, nm] of [["00:00", "midnight"], ["03:00", "3 AM"], ["06:00", "6 AM"], ["12:00", "midday"], ["15:00", "3 PM"], ["18:00", "6 PM"]]) if (due(hm)) await send("pray" + hm, "🙏🏾 Time to pray", `It is ${nm}. Stay strong in faith.`, "/");
       // Keep going: halfway, 2 hours to go, and goal reached (each sent once, in a 30 minute window).
       if (fasting && prefs.fasting) {
         const h = (fastMin(today + " " + saTime()) - fastMin(af.start)) / 60, g = af.goal || 16, opens = new Date((fastMin(af.start) + g * 60) * 60000).toISOString().slice(11, 16);
         const rel = af.purpose === "religious";
-        if (h >= g / 2 && h < g / 2 + 0.5) await send("fhalf" + af.id, "⏳ Halfway there!", `${Math.round(g / 2)} hours done, ${Math.round(g / 2)} to go. You can eat at ${opens}. ${rel ? "Stay strong in prayer." : "Keep going!"}`, "/");
-        if (h >= g - 2 && h < g - 1.5) await send("f2h" + af.id, "⏳ 2 hours to go", `Almost there. You can eat at ${opens}. ${af.kind === "dry" ? "Stay strong." : "Sip water and stay busy."}`, "/");
-        if (h >= g && h < g + 0.5) await send("fdone" + af.id, "🎉 Fast complete!", `${g} hours done. Open the app, stop your fast and break it with a proper meal.`, "/");
+        if (h >= 12 && h < 12.5 && g > 12) await send("ffat" + af.id, "🔥 Fat burning has started!", `12 hours in. Keep going: eat at ${opens}.`, "/#fast");
+        if (h >= 16 && h < 16.5 && g > 16) await send("fket" + af.id, "⚡ Ketosis has begun!", `16 hours in. Eat at ${opens}.`, "/#fast");
+        if (h >= g / 2 && h < g / 2 + 0.5 && Math.abs(g / 2 - 12) >= 0.5) await send("fhalf" + af.id, "⏳ Halfway there!", `${rel ? "Stay strong in prayer. " : ""}Eat at ${opens}.`, "/#fast");
+        if (h >= g - 2 && h < g - 1.5) await send("f2h" + af.id, "⏳ 2 hours to go", `Eat at ${opens}.`, "/#fast");
+        if (h >= g && h < g + 0.5) await send("fdone" + af.id, "🎉 Fast complete!", "Tap Stop fasting, then eat a proper meal.", "/#fast");
       }
       // Danger hour: 30 minutes before the hour cravings usually hit (from the mind game history), a short pre-commitment.
       if (prefs.nags && (r.urges || []).length >= 3) {
         const c = {}; for (const x of r.urges) { const h = (x.time || "").slice(0, 2); if (h) c[h] = (c[h] || 0) + 1; }
         const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
-        if (top && top[1] >= 2) { const hh = Number(top[0]), at = `${String((hh + 23) % 24).padStart(2, "0")}:30`; if (due(at)) await send("danger", "🧭 Danger hour coming", `Cravings often hit you around ${top[0]}:00. Drink a glass of water now and have your plan ready. You've got this.`, "/#story"); }
+        if (top && top[1] >= 2) { const hh = Number(top[0]), at = `${String((hh + 23) % 24).padStart(2, "0")}:30`; if (due(at)) await send("danger", "🧭 Danger hour coming", `Cravings hit around ${top[0]}:00. Drink water now.`, "/#story"); }
       }
       // One habit nag a day at 17:00: the most important thing missing this week.
-      if (prefs.nags && due("17:00")) { const ng = engine.nags(r, today)[0]; if (ng) await send("nag", `${ng.icon} ${ng.text}`, `${ng.fix}. You can do it!`, "/#" + ng.go); }
+      if (prefs.nags && due("17:00")) { const ng = engine.nags(r, today)[0]; if (ng) await send("nag", `${ng.icon} ${ng.text}`, ng.fix, "/#" + ng.go); }
       const ea = engine.eating(r, today), slots = new Set(r.foods.filter((f) => f.date === today).map((f) => ({ Breakfast: 1, "Meal 1": 1, Lunch: 2, "Meal 2": 2, Dinner: 3, "Meal 3": 3 })[f.meal]).filter(Boolean));
       const g = engine.glasses(r, today), wt = engine.waterTarget(), any = engine.dayStatus(r, today).any;
       if (prefs.meals && !fasting) {
-        if (due("08:00") && !slots.has(1)) await send("m1", "🌅 Breakfast", "Log your breakfast (Meal 1) with the time you ate it.", "/#food");
-        if (due("13:00") && !slots.has(2)) await send("m2", "☀️ Lunch", "Log your lunch (Meal 2). About 5 hours after breakfast.", "/#food");
-        if (due("18:30") && !slots.has(3)) await send("m3", "🌙 Dinner", "Log your dinner (Meal 3). Last meal before 9 PM.", "/#food");
+        if (due("08:00") && !slots.has(1)) await send("m1", "🌅 Breakfast", "Log your breakfast.", "/#food");
+        if (due("13:00") && !slots.has(2)) await send("m2", "☀️ Lunch", "Log your lunch.", "/#food");
+        if (due("18:30") && !slots.has(3)) await send("m3", "🌙 Dinner", "Log dinner. Last meal before 9 PM.", "/#food");
       }
-      if (prefs.water && !dry) for (const [hm, part] of [["10:30", 2], ["14:30", 4], ["17:30", 6]]) if (due(hm) && g < part) await send("w" + hm, "🥛 Water", `${g} of ${wt} glasses so far. Time for a glass (250 ml).`, "/#water");
-      if (prefs.night && !fasting && due("20:15") && ea.meals < (ea.need || 3)) await send("night", "🕘 Last meal before 9 PM", `You have logged ${ea.meals} of ${ea.need || 3} meals. Eat and log dinner before 9 PM.`, "/#food");
-      if (prefs.nudge && due("20:00") && !any) await send("nudge", "👋🏾 Check in today", "Nothing logged yet today. A day with nothing logged costs 10 points at midnight.", "/");
+      if (prefs.water && !dry) for (const [hm, part] of [["10:30", 2], ["14:30", 4], ["17:30", 6]]) if (due(hm) && g < part) await send("w" + hm, "🥛 Water", `${g} of ${wt} glasses. Have one now.`, "/#water");
+      if (prefs.night && !fasting && due("20:15") && ea.meals < (ea.need || 3)) await send("night", "🕘 Last meal before 9 PM", `${ea.meals} of ${ea.need || 3} meals logged.`, "/#food");
+      if (prefs.nudge && due("20:00") && !any) await send("nudge", "👋🏾 Check in today", "Nothing logged yet: −10 points at midnight.", "/");
       const done = (k) => (r.routine || []).some((x) => x.date === today && x.kind === k);
       const vit = done("vitamin") || r.foods.some((f) => f.date === today && /^(centrum|vitamins|vitc)$/.test(f.foodId || ""));
-      if (prefs.vitamin && due("08:30") && !vit) await send("vit", "💊 Vitamin time", "Take your Centrum (or daily vitamin) with breakfast and tick it in the app.", "/");
-      if (prefs.meditate && due("12:30") && !done("meditate")) await send("med", "🧘🏾 5 minute pause", "Take 5 minutes: sit still, breathe slowly, notice what is in your control.", "/");
-      if (prefs.journal && due("21:00") && !done("write")) await send("write", "✍🏾 Quick journal", "Write a few lines about anything today, on paper or in the app. Then tick it.", "/");
-      if (prefs.weighin && wd && due("19:00")) await send("weighin", "⚖️ Weigh in tomorrow", "Official weigh in tomorrow morning. Drink your water and sleep well tonight.", "/");
+      if (prefs.vitamin && due("08:30") && !vit) await send("vit", "💊 Vitamin time", "Take your Centrum with breakfast.", "/");
+      if (prefs.meditate && due("12:30") && !done("meditate")) await send("med", "🧘🏾 5 minute pause", "Breathe slowly for 5 minutes.", "/");
+      if (prefs.journal && due("21:00") && !done("write")) await send("write", "✍🏾 Quick journal", "Write a few lines about today.", "/");
+      // Missed a weigh in: a short reminder every second morning until it is caught up.
+      { const miss = engine.missedWeighIns(r); if (prefs.weighin && miss.length && due("08:00") && diffDays(miss[0], today) % 2 === 0) await send("wcatch", "⚖️ Catch up your weigh in", `Missed ${fmtDay(miss[0])}. See Dr Benadette today.`, "/"); }
+      if (prefs.weighin && wd && due("19:00")) await send("weighin", "⚖️ Weigh in tomorrow", "Tomorrow morning. Water and sleep well tonight.", "/");
     }
     if (rec.role === "admin" && prefs.alerts && due("08:00")) {
       const alerts = await safetyAlerts(engine, today);

@@ -827,3 +827,28 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .react:disabled { opacity: .75; cursor: default; }
 .storyacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .sharegrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* Always-visible fasting button */
+.fastfab { position: fixed; right: 14px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 40; border: 2px solid var(--gold2); background: linear-gradient(135deg, #3A2A10, #1A150C); color: var(--gold); font-weight: 800; font-size: .95rem; border-radius: 99px; padding: 12px 16px; box-shadow: 0 6px 18px rgba(0,0,0,.55); cursor: pointer; }
+.fastfab.on { background: var(--goldgrad); color: #1E1504; }
+/* Fold-away sections */
+details.fold > summary { cursor: pointer; font-weight: 800; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+details.fold > summary::after { content: "›"; transition: transform .2s; color: var(--gold); font-size: 1.3rem; }
+details.fold[open] > summary::after { transform: rotate(90deg); }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.card.fold > summary { margin: 0; }
+details.fold .card { box-shadow: none; border: 0; padding: 8px 0 0; margin: 0; background: transparent; }
+.scanbtn { margin: 4px 0 8px; }
+.note:empty { display: none; }
+.fbody { color: var(--muted, #b9ad94); font-size: .9rem; margin: 2px 0; }
+.stagelist { display: grid; gap: 4px; margin: 10px 0 4px; }
+.stagelist div { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: #17130C; border: 1px solid var(--line); font-size: .9rem; color: var(--muted, #b9ad94); }
+.stagelist div b { width: 2.6em; color: var(--ink); }
+.stagelist div.done { color: var(--leaf); }
+.stagelist div.now { border-color: var(--gold2); background: #2A2112; color: var(--gold); font-weight: 800; }
+.stagelist small { background: var(--goldgrad); color: #1E1504; border-radius: 99px; padding: 1px 8px; font-weight: 800; }
+.card.catchw { border-color: #E5732E; background: #2A1A10; }
+.quickplate { border: 1px solid var(--line, #333); border-radius: 14px; padding: 12px; margin: 10px 0; display: grid; gap: 10px; }
+.quickplate .qsize { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.quickplate .qsize .jopt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; }
+.quickplate .qsize .jopt span { font-size: 26px; }
+.quickplate .qsize .jopt small { opacity: .7; font-size: 11px; }

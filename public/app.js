@@ -2,7 +2,7 @@
    Talks to the secure API in netlify/functions/api.mjs. Points, rankings and awards are calculated on the
    server with the same rules file (core.js) that this app uses for display. */
 import { FOODS, FOOD_BY_ID, CATEGORIES, SERVINGS, GRAM_CHIPS, foodKcal, searchFoods } from "./foods.js";
-import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, WEIGH_MIN_PER_WEEK, DEFAULT_SETTINGS, DEFAULT_CONFIG, AVATARS, DAILY_TASKS, taskFor, BADGES, HOLIDAYS, MOODS, SLEEP_QUALITY, JOURNAL_CHECKS, KCAL_PER_KG, todaySA, addDays, diffDays, pad, dow, holiday, emptyRecord, normRecord } from "./core.js";
+import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, WEIGH_MIN_PER_WEEK, DEFAULT_SETTINGS, DEFAULT_CONFIG, AVATARS, DAILY_TASKS, taskFor, BADGES, HOLIDAYS, MOODS, SLEEP_QUALITY, JOURNAL_CHECKS, KCAL_PER_KG, todaySA, addDays, diffDays, pad, dow, holiday, emptyRecord, normRecord } from "./core.js";
 
 (() => {
   "use strict";
@@ -183,6 +183,7 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
       const key = () => JSON.stringify([state.summaries, state.myRecord, state.settings, state.announcements, state.inbox, state.myFeedback, state.myChildren, state.weekReview, state.victories, state.pending, state.challenges, state.manualAwards]);
       const before = key();
       applyState(data); setSync();
+      { const d = todayStr(); if (needCheckin() && state.tab !== "admin" && (initial || state.openDay !== d || GATED.includes(state.tab))) { state.tab = "today"; state.logMode = undefined; initial = true; } state.openDay = d; }
       if (initial || key() !== before) safeRender();
     } catch (e) {
       if (e.status === 401 || e.status === 403) return signedOut(e.status === 403 ? esc(e.message) : null);
@@ -190,6 +191,7 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
     }
   }
   async function send(body) {
+    if (["add", "addMany"].includes(body.action) && !["checkins", "struggles"].includes(body.type) && needCheckin() && !(body.type === "fasts" && activeFast(rec(state.me)))) { checkinFirst(); return false; }
     state.busy = true; setSync("Saving…");
     try { applyState(await api("data", { method: "POST", body })); return true; }
     catch (e) {
@@ -212,7 +214,7 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
   // ---------- Rules engine (the same code the server uses for the official points) ----------
   const E = makeEngine({ settings, config: () => state.config, today: todayStr, challengeDefs: () => state.challenges, adjustments: () => [] });
   const { weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate,
-    planRate, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, weeks, treats, challengeDay, challengeWeeks, currentWeek, challengeMonths, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn, QUICK, quickOn, QUICK_MEALS, OFF_PLAN, fastsOn, fastDone, activeFast, isFaster, struggling, windowFor, fastGoalOn, nags } = E;
+    planRate, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, weeks, treats, challengeDay, challengeWeeks, currentWeek, challengeMonths, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn, QUICK, quickOn, QUICK_MEALS, OFF_PLAN, fastsOn, fastDone, activeFast, isFaster, struggling, windowFor, fastGoalOn, nags, missedWeighIns } = E;
   const treatOn = (r, d) => (r.treats || []).some((t) => t.date === d);
   const sortByDate = (arr) => [...arr].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const ZERO = {
@@ -252,7 +254,7 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
     const row = (icon, what, pts, cls = "") => `<div class="pgrow ${cls}"><span class="pgi">${icon}</span><span class="grow">${what}</span><b>${pts}</b></div>`;
     return `<div class="pguide">
       <h3>✅ Earn every day <small>(each counts once a day)</small></h3>
-      ${row("👋🏾", "Check in: tap the big button or log anything", "+" + POINTS.checkin)}
+      ${row("👋🏾", "Check in: tap the big button first", "+" + POINTS.checkin)}
       ${row("🍽️", "Eat and log 3 meals (breakfast, lunch, dinner)", "+" + POINTS.food)}
       ${row("👟", `Move: ${MOVE_MINUTES} active minutes <i>or</i> ${fmt(stepGoal())} steps`, "+" + POINTS.exercise)}
       ${row(glassSvg(true, "sm"), `Drink ${waterTarget()} glasses of water (1 glass = 250 ml, so ${fmt(waterTarget() * 0.25, 1)} litres)`, "+" + POINTS.water)}
@@ -597,7 +599,8 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
     $("#dateline").textContent = `${fmtDate(todayStr())}${holiday(todayStr()) ? " 🇿🇦 " + holiday(todayStr()) : ""} · ` + (cd.phase === "on" ? `Day ${cd.day} of ${cd.total} · ${(() => { const t = todayStr(), w = challengeWeeks(), m = challengeMonths(), cw = w.find((x) => x.w0 <= t && t <= x.w1), cm = m.find((x) => x.from <= t && t <= x.to); return `Week ${cw ? cw.n : "–"} of ${w.length} · Month ${cm ? cm.n : "–"} of ${m.length}`; })()} · ${cd.left} days to go` : cd.phase === "before" ? `Challenge starts in ${cd.toStart} day${cd.toStart === 1 ? "" : "s"}` : "Challenge complete 🏁");
     const a = state.account, signedIn = !!(state.session && a);
     { const ib = $("#inboxBtn"), n = signedIn && !state.pending ? unreadCount() : 0; ib.hidden = !(signedIn && !state.pending); ib.classList.toggle("on", state.tab === "inbox"); $("#inboxBadge").hidden = !n; $("#inboxBadge").textContent = n > 9 ? "9+" : n; ib.setAttribute("aria-label", n ? `Inbox, ${n} unread` : "Inbox"); }
-    { const fp = $("#fastPill"), af = signedIn && !state.pending && state.me ? activeFast(rec(state.me)) : null; fp.hidden = !af; if (af) fp.innerHTML = fastPillText(af); }
+    { const fb = $("#fastFab"), af = signedIn && !state.pending && state.me ? activeFast(rec(state.me)) : null; fb.hidden = !(signedIn && !state.pending && state.me); if (!fb.hidden) { fb.innerHTML = af ? fastPillText(af) : "⏳ Fast"; fb.classList.toggle("on", !!af); } }
+    { const fp = $("#fastPill"), af = signedIn && !state.pending && state.me ? activeFast(rec(state.me)) : null; fp.hidden = true; /* the round ⏳ button shows the time left */ }
     $("#whoBtn").innerHTML = signedIn ? `${avatarImg(a.avatar)}${esc(a.name.split(" ")[0])} ▾` : "🔒 Sign in";
     document.body.classList.toggle("authed", signedIn && !state.pending);
     $("#tabAdmin").hidden = !(signedIn && a.role === "admin" && !state.pending);
@@ -1027,7 +1030,7 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
     return stopFast(tm, true);
   }
   function fastingCard(full = false) {
-    const r = rec(state.me); if (isMinor(r)) return full ? `<section class="card"><h2>⏳ Intermittent fasting</h2><p class="note" style="margin:0">Fasting is for adults only. Growing bodies need regular meals.</p></section>` : "";
+    const r = rec(state.me);
     const plan = r.profile.fastPlan, af = activeFast(r), t = todayStr();
     if (!plan && !af) return full ? fastSetup(r) : `<section class="card"><div class="row between"><div><b>⏳ Intermittent fasting</b><br><small class="muted">Optional. Track your fasts; they count as a habit.</small></div><button type="button" class="btn small ghost" data-go="fast">Set up</button></div></section>`;
     const goal = af ? af.goal : FAST_PLANS[plan] || 16;
@@ -1055,19 +1058,20 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
         ${pur === "religious" ? `<p class="note">🙏🏾 Prayer reminders: 6 AM, 12 PM, 3 PM, 6 PM, midnight, 3 AM. Turn on reminders on your profile page to get them.</p>` : ""}
         ${kind === "dry" ? `<p class="note">🌵 Drink plenty when you eat. Stop if dizzy or unwell. Not advised with kidney problems, diabetes, pregnancy or very hot weather.</p>` : ""}`; })()}
       <label>I stopped eating at</label>
+      <div class="grid2"><select id="fstartSel" class="timesel">${fastStartOpts(lf)}</select><button type="button" class="btn" data-fstartsel>⏳ Start</button></div>
       <div class="timechips">${lf ? `<button type="button" class="chip" data-fstart="last" data-at="${lf}">My last meal (${lf.slice(0, 10) === t ? "" : "yesterday "}${lf.slice(11)})</button>` : ""}${[["0", "Now"], ["60", "1 hour ago"], ["120", "2 hours ago"]].map(([k, l]) => `<button type="button" class="chip" data-fstart="${k}">${l}</button>`).join("")}</div>
-      <p class="note">Tap one to start. Fasting days need only ${FAST_PLANS[plan] >= 20 ? "1 meal" : FAST_PLANS[plan] >= 14 ? "2 meals" : "3 meals"}.</p>
+      <p class="note">Fasting days need only ${FAST_PLANS[plan] >= 20 ? "1 meal" : "2 meals"}.</p>
       ${strip}</section>`;
   }
   // What happens in the body during a fast (general guidance; everyone is different). Sources: de Cabo & Mattson, NEJM 2019;
   // Anton et al., Obesity 2018 ("flipping the metabolic switch").
   const FAST_STAGES = [
-    [0, "🍽️", "Digesting", "Your body is digesting your last meal and storing the energy.", "Great start. Water helps."],
-    [4, "📉", "Blood sugar settling", "Blood sugar and insulin come down. Your body starts using its stored sugar (glycogen).", "Hunger now is a habit, not an emergency. Sip water."],
-    [8, "🔋", "Using stores", "Glycogen keeps falling and insulin stays low, so stored fat starts being released.", "You are past the hardest part for many people."],
-    [12, "🔥", "Fat burning switch", "The metabolic switch: your body burns more fat and starts making ketones.", "This is where the magic starts. Keep going!"],
-    [16, "⚡", "Deeper fat burning", "Fat burning and ketones keep rising. Many people feel clearer and less hungry.", "Goal territory for 16:8. Be proud of yourself!"],
-    [18, "🌟", "Ketones rising", "Ketones rise further. Studies suggest the body's cell clean up (autophagy) may increase, though most evidence is from animals.", "Outstanding discipline. Listen to your body."],
+    [0, "🍽️", "Digesting", "Your body is using your last meal.", "Great start. Sip water."],
+    [4, "📉", "Sugar settling", "Blood sugar and insulin drop.", "Hunger now is habit, not need."],
+    [8, "🔋", "Using stores", "Stored sugar runs low; fat starts to be released.", "The hardest part is behind you."],
+    [12, "🔥", "Fat burning", "Your body switches to burning fat.", "Fat burning has started. Keep going!"],
+    [16, "⚡", "Ketosis", "Ketones rise: fat becomes your main fuel.", "You are in ketosis. Be proud!"],
+    [18, "🌟", "Deep ketosis", "More ketones; cell clean up (autophagy) may increase.", "Outstanding discipline."],
   ];
   const stageAt = (h) => [...FAST_STAGES].reverse().find((s) => h >= s[0]);
   const FAITH_CHEER = ["Begin in prayer. God sees your offering.", "Let every hunger pang be a reminder to pray.", "Strength comes from the Lord. Keep going.", "Fasting and prayer move mountains. Stay strong.", "You are honouring your commitment. Well done.", "Faithful to the end. Break your fast with thanks."];
@@ -1097,9 +1101,10 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
       </svg>
       <div class="fstage"><b>${st[1]} ${esc(st[2])}</b><p class="fcheer">💬 ${esc(fast.purpose === "religious" ? FAITH_CHEER[Math.min(si, FAITH_CHEER.length - 1)] : left <= 0 ? "Goal reached! Break your fast gently with a proper, balanced meal." : st[4])}</p>
         ${fast.purpose === "religious" ? `<p>🙏🏾 Next prayer time: <b>${nextPrayer()}</b></p>` : ""}${fast.kind === "dry" && h >= 12 ? `<p class="note">🌵 Dry fast: if you feel dizzy, confused or very weak, stop and drink water.</p>` : ""}
-        <details class="freveal"><summary>What is happening in my body?</summary><p>${esc(st[3])}</p></details>
-        <small>${left > 0 ? `🎯 Goal in <b>${fmtHM(left)}</b>` : "🎉 Goal done"}${next && next[0] <= max ? ` · Next: ${next[1]} ${esc(next[2])} in ${fmtHM(Math.max(0, next[0] * 60 - mins))}` : ""}</small></div>
-      <details class="fstages"><summary>All the stages</summary>${FAST_STAGES.map((s) => `<div class="wsrow ${h >= s[0] ? "ok" : ""}"><span>${s[1]}</span><div class="grow"><b>${s[0]} h+ · ${esc(s[2])}</b><small>${esc(s[3])}</small></div></div>`).join("")}<p class="note">General guidance from fasting research (de Cabo and Mattson, NEJM 2019; Anton et al., Obesity 2018). Timings vary from person to person.</p></details>`;
+        <p class="fbody">${esc(st[3])}</p>
+        <small>${left > 0 ? `🎯 Goal in <b>${fmtHM(left)}</b>` : "🎉 Goal done"}${next && next[0] <= max && next[0] !== goal ? ` · Next: ${next[1]} ${esc(next[2])} in ${fmtHM(Math.max(0, next[0] * 60 - mins))}` : ""}</small></div>
+      <div class="stagelist">${FAST_STAGES.filter((s) => s[0] <= Math.max(goal, 18)).map((s) => `<div class="${h >= s[0] ? (s === st ? "now" : "done") : ""}"><span>${h >= s[0] && s !== st ? "✓" : s[1]}</span><b>${s[0]} h</b><span class="grow">${esc(s[2])}</span>${s === st ? "<small>now</small>" : ""}</div>`).join("")}</div>
+      <p class="note">Timings vary by person (de Cabo and Mattson, NEJM 2019; Anton et al., Obesity 2018).</p>`;
   }
   // When to start: from the person's usual last meal (dinner) time, so the fast fits their day.
   function fastStartPlan(r, goal) {
@@ -1113,19 +1118,28 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
   }
   // Today's eating plan for a fast of this length: how many meals, and when.
   function fastPlanLine(goal, opens) {
-    const n = Math.min(3, goal >= 20 ? 1 : goal >= 14 ? 2 : 3), win = 24 - goal, [h, m] = opens.split(":").map(Number);
+    const n = Math.min(3, goal >= 20 ? 1 : goal >= 12 ? 2 : 3), win = 24 - goal, [h, m] = opens.split(":").map(Number);
     const at = (add) => { const t = (h * 60 + m + add * 60) % 1440; return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
     const times = n === 1 ? [at(0)] : n === 2 ? [at(0), at(Math.max(4, win - 2))] : [at(0), at(win / 2), at(win - 1)];
     return `<div class="fastday">🍽️ <b>${n} meal${n === 1 ? "" : "s"} today</b>, at about ${times.join(" and ")}. No penalty for meals you fast through.</div>`;
   }
+  // Start time list: now, then every 15 minutes back 24 hours (today and yesterday), the last meal preselected.
+  function fastStartOpts(sel) {
+    const t = todayStr(), y = addDays(t, -1), now = fastMin(t + " " + nowHM()), out = [];
+    for (let m = now - (now % 15), i = 0; i <= 96; i++, m -= 15) { const v = new Date(m * 60000).toISOString().slice(0, 16).replace("T", " "); out.push(v); }
+    const nowV = `${t} ${nowHM()}`; if (!out.includes(nowV)) out.unshift(nowV);
+    if (sel && !out.includes(sel) && sel <= nowV && fastMin(nowV) - fastMin(sel) <= 1440) { out.push(sel); out.sort().reverse(); }
+    const pick = sel && out.includes(sel) ? sel : nowV;
+    return out.map((v) => `<option value="${v}" ${v === pick ? "selected" : ""}>${v === nowV ? "Now · " : v.slice(0, 10) === t ? "Today " : v.slice(0, 10) === y ? "Yesterday " : ""}${v.slice(11)}${v === sel ? " · last meal" : ""}</option>`).join("");
+  }
   function fastSetup(r) {
     const cur = r.profile.fastPlan || "";
     return `<section class="card"><h2>⏳ Intermittent fasting</h2>
-      <p class="note" style="margin-top:0">Choose a plan. The first number is hours of fasting, the second is your eating window. 14:10 or 16:8 are good places to start.</p>
+      <p class="note" style="margin-top:0">Choose a plan: hours fasting : hours eating.</p>
       <div class="fplans">${[["", "Not fasting"], ...Object.keys(FAST_PLANS).map((k) => [k, k])].map(([k, l]) => `<button type="button" class="jopt ${cur === k ? "on" : ""}" data-fplan="${k}">${l}${k ? `<small>${FAST_PLANS[k]} h fast · ${24 - FAST_PLANS[k]} h eating</small>` : ""}</button>`).join("")}</div>
       <p class="note">⚠️ Not advised if you are pregnant or breastfeeding, have diabetes on medication, or have had an eating disorder: speak to your doctor first. While fasting: water, black coffee or plain tea only. Stop if you feel dizzy or unwell.</p></section>`;
   }
-  function viewFast() { const r = rec(state.me); return `${fastingCard(true)}${r.profile.fastPlan && !isMinor(r) ? fastSetup(r) : ""}`; }
+  function viewFast() { const r = rec(state.me); return `${fastBanner()}${fastingCard(true)}${r.profile.fastPlan ? `<details class="fold"><summary>⚙️ Change my fasting plan</summary>${fastSetup(r)}</details>` : ""}`; }
 
   // Save to home screen (installable app)
   const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
@@ -1291,8 +1305,15 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
     sleep: { good: "Rested and ready! 😴", ok: "Okay sleep counts. Try for an earlier bedtime! 🌙", bad: "Try an earlier bedtime tonight. 🌙" },
     mood: { great: "Love that! 😀", good: "Good day! Keep it up. 🙂", meh: "Tomorrow is a new chance. 🌱", sad: "Thanks for sharing. Talk to someone you trust. 💛" },
   };
+  // Check in comes first each day: nothing can be logged until it is done.
+  function needCheckin() { return !!(state.me && state.myRecord && !dayStatus(rec(state.me), todayStr()).checkin); }
+  const GATED = ["log", "fast"];
+  function checkinFirst() { state.tab = "today"; render(); window.scrollTo({ top: 0, behavior: "smooth" }); toast("👋🏾 Check in first."); }
   function viewToday() {
-    if (isJunior() && !state.junDetail) return `${installCard()}
+    if (isJunior() && !state.junDetail) return `${needCheckin() ? bigCheckin() : ""}${installCard()}
+      ${catchWeighCard(rec(state.me))}
+      ${fastBanner()}
+      ${rec(state.me).profile.fastPlan && !activeFast(rec(state.me)) ? fastingCard() : ""}
       ${juniorCard()}
       ${nagsCard(rec(state.me))}
       ${willCard(rec(state.me))}
@@ -1302,24 +1323,20 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
       ${announcementsCard()}
       ${homeScreen()}
       ${stoicCard()}`;
-    return `${installCard()}
+    return `${needCheckin() ? bigCheckin() : ""}${installCard()}
       ${isJunior() ? `<button type="button" class="btn full" data-jeasy style="margin-bottom:12px">⭐ Back to my easy check</button>` : ""}
-      ${bigCheckin()}
+      ${needCheckin() ? "" : bigCheckin()}
       ${maintenanceCard()}
       ${activitiesCard()}
-      ${deficitCard()}
-      ${routineCard()}
       ${buddyCard()}
       ${weeklyReportCard()}
+      ${catchWeighCard(rec(state.me))}
       ${fastBanner()}
+      ${rec(state.me).profile.fastPlan && !activeFast(rec(state.me)) ? fastingCard() : ""}
       ${coachCard()}
       ${nagsCard(rec(state.me))}
       ${willCard(rec(state.me))}
       ${commitCard(rec(state.me))}
-      ${fastingCard()}
-      ${weekEndCard()}
-      ${loanCard()}
-      ${habitsCard()}
       ${homeScreen()}
       ${announcementsCard()}
       ${childrenCard()}
@@ -1757,6 +1774,11 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
       <div class="seg">${[["all", "All"], ["wins", "🛡️ Wins"], ["lessons", "💛 Lessons"]].map(([k, l]) => `<button type="button" class="${k === f ? "on" : ""}" data-mindf="${k}">${l}</button>`).join("")}</div>
       ${list.length ? list.map(card).join("") : `<section class="card"><div class="empty">No stories yet. Be the first: beat a craving and post it. 🛡️</div></section>`}`;
   }
+  // Missed weigh in: stays on Home until the administrator records a catch up weight.
+  function catchWeighCard(r) {
+    const m = missedWeighIns(r); if (!m.length) return "";
+    return `<section class="card catchw"><b>⚖️ Catch up your weigh in</b><p style="margin:4px 0 0">Missed ${m.map((d) => fmtDate(d, { weekday: "short", day: "numeric", month: "short" })).join(", ")}. See Dr Benadette as soon as you can.</p></section>`;
+  }
   // "This week": what is missing or too much, in short lines. The first 2 show; the rest on tap.
   function nagsCard(r) {
     const n = nags(r, todayStr()); if (!n.length) return "";
@@ -1876,9 +1898,9 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
   }
   function applyScanPick(l) {
     const sel = $("#fpicklist");
-    if (l.type === "plan") { state.foodCat = "plan"; render(); const s2 = $("#fpicklist"); s2.value = l.id; s2.dispatchEvent(new Event("change")); }
+    if (l.type === "plan") { state.exactOpen = true; state.foodCat = "plan"; render(); const s2 = $("#fpicklist"); s2.value = l.id; s2.dispatchEvent(new Event("change")); }
     else if (l.type === "custom") { $("#fcustom").classList.remove("hidden"); $("#fname").value = l.name; $("#fkcal").value = l.kcal; $("#fadd").disabled = false; }
-    else { const f = FOOD_BY_ID[l.id]; if (!f) return; state.foodCat = f.group; render(); const s2 = $("#fpicklist"); s2.value = f.id; s2.dispatchEvent(new Event("change")); if (l.amount && $("#famt")) { $("#famt").value = l.amount; $("#famt").dispatchEvent(new Event("input")); } }
+    else { const f = FOOD_BY_ID[l.id]; if (!f) return; state.exactOpen = true; state.foodCat = f.group; render(); const s2 = $("#fpicklist"); s2.value = f.id; s2.dispatchEvent(new Event("change")); if (l.amount && $("#famt")) { $("#famt").value = l.amount; $("#famt").dispatchEvent(new Event("input")); } }
     state.scanVec = state.scanVec || null; $("#fadd").scrollIntoView({ behavior: "smooth", block: "center" });
     if (sel) toast("Check the amount and tap Add. The scanner will remember this meal.");
   }
@@ -1903,36 +1925,38 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
   }
   function viewFood() {
     const r = rec(state.me), meal = state.foodMeal || guessMeal();
+    const eT = eating(r, todayStr()), kc = dayTotals(r, todayStr()).eaten;
     return `${logSeg()}
       <section class="card">
-        <div class="row between wrap"><h2>🍽️ Today's food</h2>${dateNav()}</div>
-        ${caloriesCard(r)}
-        ${balanceCard(r)}
+        <div class="row between wrap"><h2>🍽️ Food</h2>${dateNav()}</div>
         ${activeFast(r) ? `<div class="fastday warn">⏳ <b>You are fasting.</b> ${(() => { const c = fastClock(activeFast(r)); return c.left > 0 ? fmtHM(c.left) + " to go." : "Goal reached."; })()} Logging a meal stops your fast. <button type="button" class="btn small" data-fstop>Stop fasting</button></div>` : windowNote(r) || (() => { const e = eating(r, todayStr()); return e.fasted ? `<div class="fastday">⏳ <b>Fasting day:</b> ${e.need} meal${e.need === 1 ? " is" : "s are"} enough today.</div>` : ""; })()}
-        ${mealsStrip(r)}
         ${flagBanner(r)}
-      </section>
-      <section class="card">
-        <h2>➕ Add food</h2>
         <form class="form" id="foodForm" autocomplete="off">
-          <label>1. Which meal?</label>
+          
           <div class="seg mealseg">${["Breakfast", "Lunch", "Dinner", "Snack"].map((m) => `<button type="button" class="${m === meal ? "on" : ""}" data-meal="${m}">${{ Breakfast: "🌅", Lunch: "☀️", Dinner: "🌙", Snack: "🍎" }[m]} ${m}</button>`).join("")}</div>
           <input type="hidden" id="meal" value="${meal}">
-          <label>2. Time eaten${timeSelect("ftime", foodTimeValue())}</label>
+          <label>Time eaten${timeSelect("ftime", foodTimeValue())}</label>
           <div class="timechips">${[["now", "Now"], ["30", "30 min ago"], ["60", "1 hour ago"], ["120", "2 hours ago"]].map(([k, l]) => `<button type="button" class="chip" data-tago="${k}">${l}</button>`).join("")}</div>
           <p class="note" id="lateNote" style="margin:-4px 0 10px">${foodTimeValue() !== nowHM() ? `Logging later? The time is set to <b>${foodTimeValue()}</b>. Change it if you ate at another time.` : ""}</p>
-          ${(() => { const rm = recentMeals(r); return rm.length ? `<label>Quick: eat the same as before?</label><div class="repeatlist">${rm.map((x, i) => `<button type="button" class="repeatbtn" data-repeat="${i}"><b>🔁 ${esc(fmtDate(x.d, { weekday: "short" }))} ${esc(x.m)}</b><small>${esc(x.label)} · ${fmt(x.kcal)} kcal</small></button>`).join("")}</div><p class="note" style="margin-top:4px">One tap adds all of it to the meal and time above. Or pick foods one by one below.</p>` : ""; })()}
-          <button type="button" class="btn ghost full scanbtn" data-scan>📷 Scan my food: the app suggests what it is</button>
-          <label>3. Pick a category</label>
+          ${(() => { const rm = recentMeals(r); return rm.length ? `<details class="fold" open><summary>🔁 Same as before</summary><div class="repeatlist">${rm.map((x, i) => `<button type="button" class="repeatbtn" data-repeat="${i}"><b>🔁 ${esc(fmtDate(x.d, { weekday: "short" }))} ${esc(x.m)}</b><small>${esc(x.label)} · ${fmt(x.kcal)} kcal</small></button>`).join("")}</div></details>` : ""; })()}
+          <div class="quickplate">
+            <b>⚡ Quick log</b>
+            <div class="qsize">${[[300, "🥣", "Small"], [500, "🍽️", "Normal"], [750, "🍲", "Big"]].map(([k, i, l]) => `<button type="button" class="jopt" data-qk="${k}"><span>${i}</span>${l}<small>~${k}</small></button>`).join("")}</div>
+            <div class="jopts">${[["yes", "✅ On diet"], ["partly", "➗ Partly"], ["no", "❌ Off diet"]].map(([k, l]) => `<button type="button" class="jopt" data-qplan="${k}">${l}</button>`).join("")}</div>
+            <button type="button" class="btn full" data-qsave>Save ${esc(meal)}</button>
+          </div>
+          <details class="fold" id="exactFold"${state.exactOpen ? " open" : ""}><summary>🔍 Pick exact foods</summary>
+          <button type="button" class="btn ghost small scanbtn" data-scan>📷 Scan my food</button>
+          <label>Category</label>
           <div class="catgrid">${foodCats(r).map(([k, icon, name, n]) => `<button type="button" class="catbtn ${k === state.foodCat ? "on" : ""}" data-fcat="${k}"><span>${icon}</span><b>${esc(name)}</b><small>${n}</small></button>`).join("")}</div>
-          <label id="step4" class="${["other", "mixed"].includes(state.foodCat) ? "hidden" : ""}">4. Choose the food<select id="fpicklist">${catOptions(r, state.foodCat)}</select></label>
+          <label id="step4" class="${["other", "mixed"].includes(state.foodCat) ? "hidden" : ""}">Food<select id="fpicklist">${catOptions(r, state.foodCat)}</select></label>
           <div id="otherPanel" class="${state.foodCat === "other" ? "" : "hidden"}">
-            <label>4. Type your food<input id="fsearch" placeholder="e.g. chicken stew, kimchi, mogodu" maxlength="80" autocomplete="off"></label>
+            <label>Type your food<input id="fsearch" placeholder="e.g. chicken stew, kimchi, mogodu" maxlength="80" autocomplete="off"></label>
             <div id="fresults" class="fresults"></div>
             <p class="note">Foods you type and log twice are added to <b>✏️ My own foods</b> automatically.</p>
           </div>
           <div id="mixedPanel" class="${state.foodCat === "mixed" ? "" : "hidden"}">
-            <label>4. What was on the plate? <small class="muted">(optional)</small><input id="mxName" maxlength="60" placeholder="e.g. pap, chicken stew and salad"></label>
+            <label>What was on the plate? <small class="muted">(optional)</small><input id="mxName" maxlength="60" placeholder="e.g. pap, chicken stew and salad"></label>
             <label>Estimated calories</label>
             <div class="timechips">${[[300, "Small plate ~300"], [500, "Normal ~500"], [700, "Big ~700"], [1000, "Very big ~1 000"]].map(([k, l]) => `<button type="button" class="chip" data-mxk="${k}">${l}</button>`).join("")}</div>
             <input id="mxKcal" type="number" inputmode="numeric" min="0" max="5000" placeholder="or type your estimate (kcal)">
@@ -1946,14 +1970,13 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
           <div id="fcustom" class="hidden"><div class="grid2"><label>Food name<input id="fname" maxlength="80"></label><label>Calories<input id="fkcal" type="number" inputmode="numeric" min="0" max="5000"></label></div>
             <p class="note">Calories: check the label, or use a similar food from the list as a guide. Your own foods are marked as your estimate.</p></div>
           <button class="btn full" id="fadd" disabled>Add to ${esc(meal)}</button>
+          </details>
         </form>
       </section>
-      <section class="card">
-        <h2>📋 What I ate today</h2>
-        ${foodList(r)}
-      </section>
-      <button class="btn ghost full" data-go="recipes" style="margin-bottom:12px">🥗 Recipes that follow the plan</button>
-      ${rulesCard()}`;
+      <details class="card fold"><summary>📋 What I ate today · ${eT.meals} meal${eT.meals === 1 ? "" : "s"} · ${fmt(kc)} kcal</summary>${mealsStrip(r)}${foodList(r)}</details>
+      <details class="card fold"><summary>📊 Calories today</summary>${caloriesCard(r)}</details>
+      ${(() => { const b = balanceOf(r); return b && !(isMinor(r) && !state.junDetail) ? `<details class="card fold"><summary>🥗 Balance my plate${b.low ? ` · eat more ${b.low.name.toLowerCase()}` : " · ✅"}</summary>${balanceCard(r)}</details>` : ""; })()}
+`;
   }
   function guessMeal() { const h = saHour(); return h < 11 ? "Breakfast" : h < 15 ? "Lunch" : h < 21 ? "Dinner" : "Snack"; }
 
@@ -2017,7 +2040,7 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
     return `<div class="dots">${score(id).days14.map((x) => `<span class="dot ${x.c === "today" ? "" : x.c}" title="${shortDate(x.d)}: ${labels[x.c]}"></span>`).join("")}</div>`;
   }
 
-  function viewBoard() { return `<button type="button" class="btn full mindbtn" data-go="mind">🧠 Master your mind · ${(state.victories || {}).week || 0} craving${((state.victories || {}).week || 0) === 1 ? "" : "s"} beaten this week ›</button>` + viewBoardInner() + cheerCard(); }
+  function viewBoard() { return `<button type="button" class="btn ghost full" data-go="review" style="margin-bottom:8px">🎉 Weekly winners and my weeks ›</button><button type="button" class="btn full mindbtn" data-go="mind">🧠 Master your mind · ${(state.victories || {}).week || 0} craving${((state.victories || {}).week || 0) === 1 ? "" : "s"} beaten this week ›</button>` + viewBoardInner() + cheerCard(); }
   function viewBoardInner() {
     if (isSealed() && state.boardMode === "overall") state.boardMode = "week";
     const s = settings(), cd = challengeDay(), mode = state.boardMode, list = ranking(mode), overall = ranking("overall");
@@ -2111,6 +2134,8 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
       <details class="fold" style="margin-top:10px"><summary>📏 Heights for BMI</summary>
         <form class="form" id="heightForm"><div class="grid2">${MEMBERS.map((m) => `<label>${esc(nameOf(m.id))} (cm)<input type="text" inputmode="numeric" data-int data-hcm="${m.id}" value="${rec(m.id).profile.heightCm || ""}" placeholder="e.g. 165"></label>`).join("")}</div>
           <button class="btn full">Save heights</button><p class="note">Participants can also enter their own height in My profile.</p></form></details>
+      ${(() => { const rows = MEMBERS.flatMap((mm) => missedWeighIns(rec(mm.id)).map((d) => [mm.id, d])); return rows.length ? `<h3 style="margin-top:14px">⚖️ Catch up missed weigh ins</h3><p class="note" style="margin-top:0">Weigh them now; it counts for the missed weigh in.</p>
+        ${rows.map(([id, d]) => `<div class="gwrow"><b>${esc(nameOf(id))} · ${fmtDate(d, { weekday: "short", day: "numeric", month: "short" })}</b><label>kg<input type="text" inputmode="decimal" data-catchkg="${id}" data-catchday="${d}"></label><button type="button" class="btn small" data-catchsave="${id}|${d}">Save</button></div>`).join("")}` : ""; })()}
       <h3 style="margin-top:14px">✍🏾 Record the crew's weights</h3>
       <form class="form" id="groupForm">
         <label>Weigh in<select id="gDate">
@@ -2269,7 +2294,7 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
   // ---------- Big daily check in (easy for everyone) ----------
   function bigCheckin() {
     const r = rec(state.me), t = todayStr(), st = dayStatus(r, t);
-    if (!st.checkin) return `<button class="checkin-big" data-act="checkin"><span class="ci-icon">👋🏾</span><span><b>Check in today</b><small>Tap here. +${POINTS.checkin} points</small></span></button>`;
+    if (!st.checkin) return `<button class="checkin-big" data-act="checkin"><span class="ci-icon">👋🏾</span><span><b>Check in first</b><small>Tap to start your day. +${POINTS.checkin} pts</small></span></button>`;
     return `<section class="card checked-in"><div class="row"><span class="ci-done">✅</span><div><b>You checked in today!</b><br><small>Well done. Tap a picture to add more:</small></div></div>
       <div class="quick4">
         <button data-water="1">${glassSvg(true)}<small>+1 water</small></button>
@@ -2680,7 +2705,7 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
     $("#cdD").textContent = pad(D); $("#cdH").textContent = pad(Hh); $("#cdM").textContent = pad(M); $("#cdS").textContent = pad(S);
   }
   setInterval(tickCountdown, 1000);
-  setInterval(() => { const af = state.me && activeFast(rec(state.me)), fp = document.getElementById("fastPill"); if (fp && af) fp.innerHTML = fastPillText(af); const bn = document.querySelector(".fastbanner"); if (bn && af) bn.outerHTML = fastBanner(); }, 30000);
+  setInterval(() => { const af = state.me && activeFast(rec(state.me)), fp = document.getElementById("fastPill"); if (fp && af) fp.innerHTML = fastPillText(af); const fb = document.getElementById("fastFab"); if (fb && af) fb.innerHTML = fastPillText(af); const bn = document.querySelector(".fastbanner"); if (bn && af) bn.outerHTML = fastBanner(); }, 30000);
   setInterval(() => { const w = document.getElementById("fastwheel"), af = state.me && activeFast(rec(state.me)); if (w && af && !w.querySelector("details[open]")) w.innerHTML = fastWheel(af.start, af.goal, af); }, 30000);
   setInterval(() => { const el = document.getElementById("fasttimer"); if (!el) return; const done = fastMin(todayStr() + " " + nowHM()) - fastMin(el.dataset.start); const b = el.querySelector("b"); if (b) b.textContent = fmtHM(done); }, 30000);
 
@@ -3147,6 +3172,11 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
         state.weighShow = $("#gDate").value;
         if (await adminSend({ action: "weights", date: $("#gDate").value, entries }, `⚖️ Saved ${entries.length} weights.`)) confetti();
       });
+      $$("[data-catchsave]", v).forEach((b) => b.addEventListener("click", async () => {
+        const [id, d] = b.dataset.catchsave.split("|"), kg = Number(String($(`[data-catchkg="${id}"][data-catchday="${d}"]`, v).value).replace(",", "."));
+        if (!(kg > 20)) return toast("Please enter the weight.");
+        await adminSend({ action: "weights", date: d, entries: [{ memberId: id, kg }] }, `⚖️ Catch up saved for ${esc(nameOf(id))}.`);
+      }));
     }
     $$("[data-backup]", v).forEach((b) => b.addEventListener("click", async () => {
       try {
@@ -3224,13 +3254,26 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
     });
     // Balanced plate suggestions: one tap picks the food in the form below.
     $$("[data-suggest]", v).forEach((b) => b.addEventListener("click", () => {
-      state.foodCat = b.dataset.sgroup; state.formTouchedAt = Date.now(); render();
+      state.exactOpen = true; state.foodCat = b.dataset.sgroup; state.formTouchedAt = Date.now(); render();
       setTimeout(() => { const sel = $("#fpicklist"); if (!sel) return; sel.value = b.dataset.suggest; sel.dispatchEvent(new Event("change")); sel.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60);
     }));
     // Mixed plate choices
     $$("[data-mxk]", v).forEach((b) => b.addEventListener("click", () => { $("#mxKcal", v).value = b.dataset.mxk; $$("[data-mxk]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
     ["mxplan", "mxpor"].forEach((k) => $$(`[data-${k}]`, v).forEach((b) => b.addEventListener("click", () => $$(`[data-${k}]`, v).forEach((x) => x.classList.toggle("on", x === b)))));
     // Log a recent meal again in one tap.
+    $("#exactFold", v)?.addEventListener("toggle", (e) => { state.exactOpen = e.target.open; });
+    // Quick log: plate size + on diet, then Save. Counts as a meal.
+    ["qk", "qplan"].forEach((k) => $$(`[data-${k}]`, v).forEach((b) => b.addEventListener("click", () => $$(`[data-${k}]`, v).forEach((x) => x.classList.toggle("on", x === b)))));
+    $("[data-qsave]", v)?.addEventListener("click", async (e) => {
+      const kc = Number(($("[data-qk].on", v) || {}).dataset?.qk || 0), plan = ($("[data-qplan].on", v) || {}).dataset?.qplan;
+      if (!kc) return toast("Tap a plate size.");
+      if (!plan) return toast("On diet? Tap one.");
+      const tm = $("#ftime", v).value || nowHM(); if (tm > nowHM()) return toast("The time eaten cannot be later than now.");
+      if (!(await fastGate(tm, false))) return;
+      const meal = $("#meal", v).value, size = { 300: "Small", 500: "Normal", 750: "Big" }[kc] || "";
+      e.target.disabled = true;
+      if (!(await addEntry("foods", { id: uid(), date: todayStr(), meal, time: tm, name: `${size} plate`, kcal: kc, custom: true, mixed: true, quickPlate: true, onPlan: plan, portion: kc >= 750 ? "much" : "ok" }, `🍽️ ${esc(meal)} logged (~${fmt(kc)} kcal).`))) e.target.disabled = false;
+    });
     $$("[data-repeat]", v).forEach((b) => b.addEventListener("click", async () => {
       const x = recentMeals(rec(state.me))[Number(b.dataset.repeat)]; if (!x) return;
       const meal = ($("#meal", v) || {}).value || state.foodMeal || guessMeal(), tm = ($("#ftime", v) || {}).value || nowHM();
@@ -3247,11 +3290,13 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
     $$("[data-fplan]", v).forEach((b) => b.addEventListener("click", async () => { const p = { ...defaultProfile(), ...rec(state.me).profile, fastPlan: b.dataset.fplan }; if (await send({ member: state.me, action: "profile", profile: p })) { go("today"); toast(b.dataset.fplan ? `⏳ Fasting plan ${b.dataset.fplan} saved. Start your fast on Home when you finish eating.` : "Fasting turned off."); } }));
     $$("[data-fpur]", v).forEach((b) => b.addEventListener("click", () => { state.fastPurpose = b.dataset.fpur; if (b.dataset.fpur === "religious" && !state.fastKind) state.fastKind = "dry"; render(); }));
     $$("[data-fkind]", v).forEach((b) => b.addEventListener("click", () => { state.fastKind = b.dataset.fkind; render(); }));
-    $$("[data-fstart]", v).forEach((b) => b.addEventListener("click", () => {
+    $("[data-fstartsel]", v)?.addEventListener("click", () => { const sel = $("#fstartSel", v); if (sel) { const b = document.createElement("button"); b.dataset.fstart = "at"; b.dataset.at = sel.value; startFastBtn(b); } });
+    const startFastBtn = (b) => {
       const r = rec(state.me), lastF = (r.fasts || []).slice(-1)[0] || {}, purpose = state.fastPurpose || lastF.purpose || "weight", kind = state.fastKind || lastF.kind || (purpose === "religious" ? "dry" : "water");
-      const start = b.dataset.fstart === "last" ? b.dataset.at : minusMin(Number(b.dataset.fstart));
-      sendFast({ id: uid(), start, end: null, goal: FAST_PLANS[r.profile.fastPlan] || 16, kind, purpose }, purpose === "religious" ? "🙏🏾 Fast started. May it draw you closer in prayer. Stay strong!" : kind === "dry" ? "⏳ Dry fast started: nothing to eat or drink. You've got this!" : "⏳ Fast started. Water, black coffee or plain tea only. You've got this!");
-    }));
+      const start = b.dataset.fstart === "last" || b.dataset.fstart === "at" ? b.dataset.at : minusMin(Number(b.dataset.fstart));
+      sendFast({ id: uid(), start, end: null, goal: FAST_PLANS[r.profile.fastPlan] || 16, kind, purpose }, purpose === "religious" ? "🙏🏾 Fast started. Stay strong!" : kind === "dry" ? "⏳ Dry fast started. You've got this!" : "⏳ Fast started. You've got this!");
+    };
+    $$("[data-fstart]", v).forEach((b) => b.addEventListener("click", () => startFastBtn(b)));
     $$("[data-fend]", v).forEach((b) => b.addEventListener("click", () => { const tm = minusMin(Number(b.dataset.fend)).slice(11); setTime($("#fendTime", v), tm); $$("[data-fend]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
     $("[data-fendgo]", v)?.addEventListener("click", () => {
       const af = activeFast(rec(state.me)); if (!af) return; const tm = $("#fendTime", v).value || nowHM(); if (tm > nowHM()) return toast("That time is later than now.");
@@ -3404,7 +3449,7 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
         $$("[data-customfood]", v).forEach((b) => b.addEventListener("click", () => { custom = true; $("#fresults").innerHTML = ""; $("#fcustom").classList.remove("hidden"); $("#fname").value = q.trim(); $("#fkcal").focus(); $("#fadd").disabled = false; }));
       });
       $$("[data-foodid]", v).forEach((b) => b.addEventListener("click", () => { pick(FOOD_BY_ID[b.dataset.foodid]); ff.scrollIntoView({ behavior: "smooth" }); }));
-      $$("[data-meal]", v).forEach((b) => b.addEventListener("click", () => { state.foodMeal = b.dataset.meal; $("#meal").value = b.dataset.meal;
+      $$("[data-meal]", v).forEach((b) => b.addEventListener("click", () => { state.foodMeal = b.dataset.meal; $("#meal").value = b.dataset.meal; { const qs = $("[data-qsave]", v); if (qs) qs.textContent = "Save " + b.dataset.meal; }
         { const tm = mealTime(b.dataset.meal), ft0 = $("#ftime", v); if (ft0) setTime(ft0, tm); const ln = $("#lateNote", v); if (ln) ln.innerHTML = tm !== nowHM() ? `Logging later? The time is set to <b>${tm}</b>. Change it if you ate at another time.` : ""; } $$("[data-meal]", v).forEach((x) => x.classList.toggle("on", x === b)); $("#fadd").textContent = "Add to " + b.dataset.meal; }));
       let pickedMeal = null;
       $("[data-scan]", v)?.addEventListener("click", scanModal);
@@ -3614,6 +3659,7 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
     state.jChecks = null;
     state.formTouchedAt = 0;
     if (["food", "move", "water", "sleep", "journal"].includes(tab)) { state.logMode = tab; state.sleepH = undefined; state.sleepQ = undefined; tab = "log"; }
+    if (GATED.includes(tab) && needCheckin() && !(tab === "fast" && activeFast(rec(state.me)))) return checkinFirst();
     if (from.tab !== tab || from.logMode !== state.logMode) { fwdStack.length = 0; navStack.push(from); if (navStack.length > 30) navStack.shift(); try { history.pushState({ sbc: navStack.length }, ""); } catch {} }
     state.tab = tab; render(); window.scrollTo({ top: 0, behavior: "smooth" });
     if (tab === "admin") adminSend({ action: "view" });
@@ -3621,7 +3667,8 @@ import { APP_VERSION, FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES,
 
   $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.tab); });
   $("#inboxBtn").addEventListener("click", () => go("inbox"));
-  $("#fastPill").addEventListener("click", () => go("today"));
+  $("#fastPill").addEventListener("click", () => go("fast"));
+  $("#fastFab").addEventListener("click", () => go("fast"));
   $("#whoBtn").addEventListener("click", () => (state.account ? accountMenu() : (state.authStep = null, render())));
   $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
 

@@ -71,7 +71,13 @@ Adding food: 1. meal, 2. time eaten, 3. tap a category, 4. choose the food from 
 * Fasting day rules (scorecard): the 3 food points become ⏳ "Fast 16 hours" (2 points, reached when the fast hits its goal) and 🍽️ "Eat 2 meals in your window" (1 point, with the daily calorie minimum), so the daily maximum is the same for everyone. Meals after the eating window closes are flagged. A fast stopped early is counted by its real hours (under 14 hours means 3 meals that day).
 * While fasting, everyone sees it: a ⏳ pill at the top of every page with the time left, and a banner on Home ("8 h 00 min to go · You can eat at 12:19") with a **Stop fasting** button. After stopping, the app shows the eating window (e.g. 12:00 to 20:00), the meals planned and about how many kcal each.
 * Logging a meal while fasting asks "Eating at 10:30 stops your fast. Stop it now?" and ends the fast at that time (drinks are fine on a water fast).
-* Keep going reminders on the phone (setting "Fasting"): halfway, 2 hours to go, and fast complete.
+* Keep going reminders on the phone (setting "Fasting"), short: 🔥 "Fat burning has started!" at 12 hours, ⚡ "Ketosis has begun!" at 16 hours, halfway, 2 hours to go, and fast complete.
+* Start time: "I stopped eating at" is a dropdown of the last 24 hours in 15 minute steps (Today / Yesterday), with the last meal marked, plus the quick buttons.
+* The fasting page shows a short stage list with the current stage marked: 0 h digesting, 4 h sugar settling, 8 h using stores, 12 h fat burning, 16 h ketosis, 18 h deep ketosis.
+* Notifications are kept to a few words. Parents get only the critical facts, e.g. "⏳ Judith: 18 h DRY fast · Ends 22:21 · no water"; the daily parent flags list only what needs attention.
+* Fasting has its own rules (from 15 December): a fasting day is planned from the fast's planned hours, so stopping early never makes the meals "fall off": a fast of 12 to 19 hours → 2 meals, 20 hours → 1 meal. The 9 PM and 5 hour gap rules do not apply on fasting days; the one rule is not eating during the fast. The eating window opens the moment "Stop fasting" is pressed.
+* An always-visible ⏳ button (bottom right, on every page) shows "Fast", or the time left while fasting; it opens the fasting page. The fasting card sits at the top of Home.
+* Under 18s fast with exactly the same plans, rules and times as adults (12:12 to 20:4, water or dry, religious or weight loss), at the administrator's decision (15 December). They are monitored manually; their parents get a notification whenever a fast starts.
 * Safety note in the app: not advised in pregnancy or breastfeeding, diabetes on medication or a history of eating disorders without a doctor's advice.
 
 ## 🍽️ Simpler food logging, also when logging later
@@ -125,6 +131,12 @@ Adding food: 1. meal, 2. time eaten, 3. tap a category, 4. choose the food from 
 ## ⏰ Time eaten stays put
 
 * The time eaten no longer jumps back to "now": the app's automatic refresh (every 15 seconds) waits while someone is filling in a form, and the chosen time is kept for the rest of the day, so several foods for the same meal can be logged without setting it again. Quick buttons set it in one tap: Now, 30 min ago, 1 hour ago, 2 hours ago.
+
+## ✂️ Removed on 15 December (agreed): repeats of newer features
+
+* From Home: daily routine card, calorie deficit card, habit graphs, catch-up loan and the week-end list (the coach, nags and commitment now do these jobs). No points depended on them.
+* From the food page: the food rules and recipes section (flags still warn when a rule is broken).
+* The Review tab is no longer in the bottom bar: "🎉 Weekly winners and my weeks" is a button at the top of the Board tab, and the new-week celebration still opens it.
 
 ## 🔄 Automatic updates on phones
 
@@ -357,3 +369,17 @@ Peter's 2024 weight and goal are added automatically to his record when he joins
 * Compendium of Physical Activities: https://pacompendium.com
 * South African Government, Public holidays: https://www.gov.za/about-sa/public-holidays
 * Protection of Personal Information Act 4 of 2013 (POPIA): https://popia.co.za
+
+## Missed weigh ins (catch up)
+- A weigh day with no official weight shows a "Catch up your weigh in" card on the person's Home.
+- A reminder goes out at 08:00 every second morning until it is done.
+- Admin: Progress tab → "Catch up missed weigh ins". Enter kg, tap Save. It counts for that missed weigh day and is marked late.
+
+## Check in first (v57)
+- Each morning the app opens on Home with a big "Check in first" button.
+- Nothing can be logged until the check in is done (an ongoing fast can still be viewed and stopped).
+
+## Quick food log for adults (v57)
+- Food opens with: meal, time, then ⚡ Quick log: plate size (Small ~300, Normal ~500, Big ~750) and On diet / Partly / Off diet. Tap Save.
+- "Same as before" repeats a past meal in one tap.
+- Exact foods, scan and categories sit under "🔍 Pick exact foods".
