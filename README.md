@@ -417,7 +417,7 @@ Peter's 2024 weight and goal are added automatically to his record when he joins
 - It opens the challenge on its own page (/#festive). The full card is no longer on Home.
 
 ## Festive prize (v65)
-- 🏆 R1 000: only people who lose 3 kg or more on official weigh ins (Sun 20 Dec to the last official weigh in by Mon 4 Jan) can win; of those, the biggest % of body weight wins. Nobody at 3 kg: no winner (v66).
+- 🏆 R1 000: only people who lose 3 kg or more on official weigh ins (Sun 20 Dec to the last official weigh in by Mon 4 Jan) can win; of those, the most kg lost wins (tie: bigger %). Nobody at 3 kg: no winner (v66).
 - Shown on the button and challenge page. Admin → Progress ranks everyone by official % with 🏆 on the leader.
 
 ## Final festive weigh in: Sat 9 Jan (v68)
@@ -425,3 +425,50 @@ Peter's 2024 weight and goal are added automatically to his record when he joins
 - Weigh ins: Sun 20 Dec start, Sat 2 Jan check, Sat 9 Jan final. The prize uses the last official weight up to 9 Jan.
 - Reminders: Fri 8 Jan 19:00 and Sat 9 Jan 07:00. The button and page disappear after 9 Jan; the admin table stays until 16 Jan.
 - "Too fast" only uses a weight from the last 7 days.
+
+- v69: winner = most official kg lost among those at 3 kg or more; a tie goes to the bigger % of body weight.
+
+## 🌙 Day in a nutshell (v70)
+- "<Name>'s day in a nutshell": what I ate (time, meal, kcal, ❌ off diet), what I did (exercise, kcal burned, steps), kcal eaten vs burned, deficit and ≈ fat burned (when height and age are set), water, sleep, fast, points.
+- Each day gets a name by points share: 🦁 Lion Day (90%+), ⚔️ Warrior Day (75%+), 🔥 Fire Starter (60%+), 🗿 Stoic Grind (40%+), 🌱 Seed Day (20%+), 🌅 Comeback Loading. Specials: ⏳ Iron Will Fast (fast goal reached, 60%+), 🦅 Fat Hunter (500+ kcal deficit, 75%+).
+- Home button under the check in: after 18:00 "My day in a nutshell", before 12:00 "Yesterday in a nutshell". ‹ › to browse days. 📤 Share my day.
+- Push at 20:30 with the day's name, for anyone who logged that day.
+
+## Day in a Nutshell redesign (v71)
+- Logo colours (navy, orange, yellow, green, blue, pink) on a light card; no purple.
+- Day names: 👑 Crown Day 90%+, 🦁 Roaring Lion 75%+, 🔥 Spicy Day 60%+, 🐝 Busy Bee 40%+, 🐢 Tortoise Mode 20%+, 🐣 Fresh Start.
+- Badges: 💧 Hydration Hero, 👟 Sneaker Superstar, 😴 Sleeping Beauty, 🐙 Octopus Mode (all goals), 🪞 Promise Keeper (daily challenge), 🧘 Zen Master (Mind game win), 🦋 Comeback Butterfly (back after 3 days away), 🤫 Silent Warrior (7 day run), 💎 Diamond Discipline (30 day run).
+- Removed: grams of fat burned, Fat Hunter, Iron Will Fast. Off diet food shows as "outside my plan".
+- Share makes a 1080 × 1350 image of the card. "Hide calories when I share" option.
+
+## v72 The Self-Mastery Experience
+Open with the round rainbow **ME** button (bottom left, every screen). Page route: /#self.
+- **ME: My moment of choice.** 8 struggles → What am I feeling? → What is within my control? → What choice will I be proud of tomorrow? → optional 60 s breathing → a Stoic thought (our own words, after Epictetus, Marcus Aurelius, Seneca) → "The next choice is yours." Saved privately (My Moments). Allowed before check in.
+- **Discipline Bank.** Coins are calculated from the records (never stored), one per reason per day, so they cannot double count or be taken away: water goal 5, planned movement 5, sleep goal 5, evening reflection 5, daily challenge 5, back after a missed day 10, ME moment 3, letter 5, victory 3. Goals are thresholds: extra exercise, eating less or longer fasts earn nothing more. Levels 🌱 Beginner 0, 🧱 Builder 100, 🛡️ Guardian 250, ⚔️ Warrior 500, 💎 Diamond 1000, 👑 Sovereign 2500, 🏛️ Stoic Master 5000 (admin can change).
+- **Dear Future Me.** Prompts, open in 7/30/60/90 days, 6 months, 1 year or a custom date. Sealed envelopes with countdown; push at 08:00 on the day. Private.
+- **Five Pillars compass.** Nourish, Move, Rest, Reflect, Choose around Self-Mastery. Tap a pillar: last 7 days, % of recorded days the goal was met, recent entries, one next step. No records: "Not yet recorded".
+- **Week in a Nutshell.** Mon to Sun; push Sunday 20:30 (replaces that evening's day push). Titles 👑 Crown 85%+, 🦁 Lionhearted 70%+, 🌻 Sunshine 55%+, 🐝 Busy Bee 40%+, 🌈 Rainbow Ahead; 🦋 Transformation Week when 15 points better than the person's own last week (3+ days in). Share image; hide weight (default), sleep, water.
+- **The Person I Am Becoming.** Monthly pillars vs last month, coins, badges, new stamps, private 4 question reflection. Push 21:15 on the last day of the month.
+- **Non-Scale Victory Wall.** 9 ready victories or your own; optional share with the group (last 30 days shown).
+- **Stoic Wellness Passport.** Stamps at 1, 3, 7, 14, 30, 90 days checked in (total, not in a row), so stamps are never lost.
+- **Admin → Settings → Self-Mastery settings:** turn each feature on or off; set coin levels.
+- **Notifications:** two new switches in Reminders: Week/month report, Letters ready.
+- **Privacy:** moments, letters and month reflections are only sent to their owner. The admin sees dates only. Shared victories are the only public part.
+- **Data / migrations:** none needed. Storage is Netlify Blobs (no Supabase). New record lists (moments, letters, victories, monthrefl) are added automatically to each record when first used; mastery settings live in _config with safe defaults. Existing data is untouched.
+- Fix: a day with penalties no longer shows a negative %.
+
+## v73 Badge artwork
+- The 15 supplied badges were cut out of the artwork with transparent backgrounds (no redraw, no stretching) and saved as WebP in public/badges/ (about 20 KB each, cached for offline use).
+- Daily titles (Crown Day, Roaring Lion, Spicy Day, Busy Bee, Tortoise Mode, Fresh Start) replace the emoji at the centre of Day in a Nutshell, the Home button, the week strip and the shared images.
+- Special badges (Hydration Hero, Sneaker Superstar, Sleeping Beauty, Octopus Mode, Promise Keeper, Zen Master, Comeback Butterfly, Silent Warrior, Diamond Discipline) show as artwork everywhere. Same criteria as before; Silent Warrior is earned on day 7, 14, 21… of a run and Diamond Discipline on day 30, 60, 90…, so "times earned" is honest.
+- **My Badge Collection** (/#badges): from the ME hub, Progress and Awards. Earned in colour with ×count and first date; locked in grey with 🔒. Tap for details: description, first and last earned, times earned, how to earn, progress where measurable, share.
+- **Unlock celebration:** the first time a badge is earned today, a pop up with confetti, the badge reveal, an optional chime (switch remembered), "Congratulations, <name>!" and WhatsApp share. Shown once per badge per day.
+- History is worked out from the records, so nothing is ever lost and nothing can double count.
+- The 20:30 day notification uses the day's badge as its icon (where the phone supports it) and no longer shows calories.
+- Week in a Nutshell: Transformation Week now needs 3+ days in the week before too.
+- Not covered by this artwork yet: Green Machine, Rainbow Plate, Team Cheerleader, Discipline Bank levels and Passport stamps. A Hall of Champions page does not exist yet.
+
+## v74 Hall of Champions, Me vs Yesterday, Evening Stoic Mirror
+- **🏛️ Hall of Champions** (Board → top button, or the ME page): last week and this week so far (Mon to Sun). Most Consistent (days checked in), Best Comeback (+10 or more points vs your own last week, 3+ days), Most Supportive (cheers given to others), Hydration Champion (days at the water goal), Movement Champion (days at the movement goal), Discipline Champion (coins). Ties share the title. Chosen by goals kept, never by eating less or training more. Worked out on the server, so only names and counts are shared.
+- **🪞 Me vs Yesterday** on the Day in a Nutshell page: points, steps, active minutes, water and sleep against your own yesterday.
+- **🌙 The Evening Stoic Mirror** on today's Day in a Nutshell: three questions, saved as tonight's journal (journal point and coins).

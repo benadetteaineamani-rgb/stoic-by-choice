@@ -182,7 +182,7 @@ const portions = (f) => { const x = FOOD_BY_ID[f.foodId]; const n = x ? parseFlo
 const MEAL_SLOT = { Breakfast: 1, "Meal 1": 1, Lunch: 2, "Meal 2": 2, Dinner: 3, "Meal 3": 3 }; // active minutes needed for the Move points (or reach the step goal)
 export const POINTS_VERSION = 2;
 // Bumped with every release. The server (same deploy) reports its version; a phone running an older copy reloads itself.
-export const APP_VERSION = "68";
+export const APP_VERSION = "74";
 
 export const KCAL_PER_KG = 7700;
 
@@ -201,7 +201,7 @@ export function todaySA(now = new Date()) {
 /** The time now in South Africa, "HH:MM". */
 export function nowSA(now = new Date()) { return new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Johannesburg", hour: "2-digit", minute: "2-digit", hour12: false }).format(now); }
 export const holiday = (d) => HOLIDAYS[d] || null;
-export const emptyRecord = () => ({ profile: {}, foods: [], exercises: [], weights: [], treats: [], tasks: [], reflections: [], challenges: [], water: [], sleep: [], steps: [], checkins: [], measures: [], routine: [], quick: [], fasts: [], struggles: [], urges: [] });
+export const emptyRecord = () => ({ profile: {}, foods: [], exercises: [], weights: [], treats: [], tasks: [], reflections: [], challenges: [], water: [], sleep: [], steps: [], checkins: [], measures: [], routine: [], quick: [], fasts: [], struggles: [], urges: [], moments: [], letters: [], victories: [], monthrefl: [] });
 // Picture journal: tap what you did today, no writing needed.
 export const JOURNAL_CHECKS = [
   ["veg", "🥦", "I ate vegetables"], ["fruit", "🍎", "I ate fruit"], ["water", "🥛", "I drank water"], ["moved", "🏃🏾", "I moved my body"],
@@ -283,7 +283,7 @@ export function makeEngine(ctx) {
     }
     const todayH = fastHoursOn(r, t);
     const offEnd = [...ws].reverse().find((x) => x.verified && x.date > FEST_BASE && x.date <= FEST_TO);
-    // The R1 000 prize: of those who lost 3 kg or more, the biggest % of body weight lost, official weigh ins only (20 Dec to the final official weigh in on Sat 9 Jan).
+    // The R1 000 prize: of those who lost 3 kg or more, the most kg lost wins (ties: bigger %), official weigh ins only (20 Dec to the final official weigh in on Sat 9 Jan).
     const prizeKg = off && offEnd ? Math.max(0, off.kg - offEnd.kg) : 0, prizePct = prizeKg ? (prizeKg / off.kg) * 100 : 0;
     // Only someone who lost at least 3 kg on official weigh ins can win. If nobody does, nobody wins.
     const eligible = prizeKg >= FEST_KG - 1e-9;
@@ -489,6 +489,134 @@ export function makeEngine(ctx) {
     if (lost === 0) return { pts: p.weighBelowMin, lost, min, label: "Weigh in: no weight lost", how: `Minimum was ${f(min)} kg` };
     if (lost < min) return { pts: p.weighLost, lost, min, label: "Weigh in: weight lost, below the minimum", how: `Lost ${f(lost)} kg; the minimum was ${f(min)} kg` };
     return { pts: p.weighMinMet, lost, min, label: "Weigh in: minimum loss met", how: `Lost ${f(lost)} kg (minimum ${f(min)} kg)` };
+  }
+  // 🌙 Day in a nutshell: a playful name for the day (by share of daily goals) plus badges anyone can collect.
+  const DAY_TITLES = [
+    [90, "👑", "Crown Day", "You showed up like royalty!", "crown-day"],
+    [75, "🦁", "Roaring Lion", "Look at you keeping promises to yourself!", "roaring-lion"],
+    [60, "🔥", "Spicy Day", "Someone is turning up the heat!", "spicy-day"],
+    [40, "🐝", "Busy Bee", "Little efforts make big things happen.", "busy-bee"],
+    [20, "🐢", "Tortoise Mode", "Slow progress is still progress.", "tortoise-mode"],
+    [0, "🐣", "Fresh Start", "Tomorrow is another opportunity.", "fresh-start"],
+  ];
+  const runTo = (r, d) => { let n = 0; for (let x = d; n < 400; x = addDays(x, -1)) { if (beforeJoin(r, x)) break; if (dayStatus(r, x).any) n++; else if (!holiday(x)) break; } return n; };
+  function dayWrap(r, d) {
+    const sc = scorecard(r, d), pct = sc.max ? Math.max(0, Math.min(100, Math.round((sc.earned / sc.max) * 100))) : 0, tot = dayTotals(r, d);
+    const steps = daySteps(r, d), fg = fastGoalOn(r, d), g = glasses(r, d), sl = sleepOn(r, d), wt = dayWaterTarget(r, d), any = dayStatus(r, d).any;
+    const t = DAY_TITLES.find((x) => pct >= x[0]), run = any ? runTo(r, d) : 0;
+    const gap = any && [1, 2, 3].every((k) => { const x = addDays(d, -k); return !beforeJoin(r, x) && !dayStatus(r, x).any; });
+    // [emoji, name, artwork]. Streak badges are earned on the milestone day (7, 14, 21… and 30, 60, 90…), so "times earned" is honest.
+    const badges = [
+      g >= wt && ["💧", "Hydration Hero", "hydration-hero"],
+      steps >= stepGoal() && ["👟", "Sneaker Superstar", "sneaker-superstar"],
+      sl && sl.hours >= sleepTarget(r) && ["😴", "Sleeping Beauty", "sleeping-beauty"],
+      sc.max && sc.earned >= sc.max && ["🐙", "Octopus Mode", "octopus-mode"],
+      sc.taskDone && ["🪞", "Promise Keeper", "promise-keeper"],
+      (r.urges || []).some((x) => x.date === d && x.won) && ["🧘", "Zen Master", "zen-master"],
+      gap && ["🦋", "Comeback Butterfly", "comeback-butterfly"],
+      run >= 30 && run % 30 === 0 ? ["💎", "Diamond Discipline", "diamond-discipline"] : run >= 7 && run % 7 === 0 && ["🤫", "Silent Warrior", "silent-warrior"],
+    ].filter(Boolean);
+    return { d, pct, any, run, earned: sc.earned, max: sc.max, emoji: t[1], title: t[2], line: t[3], art: t[4], badges, eaten: tot.eaten, burned: tot.burned, steps, glasses: g, waterGoal: wt, litres: Math.round(g * 0.25 * 10) / 10, sleep: sl ? sl.hours : null, fast: fg, minutes: activeMinutes(r, d),
+      foods: r.foods.filter((f) => f.date === d).sort((a, b) => (a.time || "").localeCompare(b.time || "")), exercises: r.exercises.filter((e) => e.date === d) };
+  }
+  // Badge history from the records: first date, last date and times earned. Nothing is ever removed.
+  function badgeHistory(r) {
+    const h = {}; for (const k of Object.keys(BADGE_ART)) h[k] = { n: 0, first: null, last: null };
+    const add = (k, d) => { const x = h[k]; if (!x) return; x.n++; if (!x.first) x.first = d; x.last = d; };
+    for (let d = startOf(r); d <= today(); d = addDays(d, 1)) {
+      const w = dayWrap(r, d); if (!w.any) continue;
+      if (d < today()) add(w.art, d); // a day title is final once the day is over
+      for (const b of w.badges) add(b[2], d);
+    }
+    return h;
+  }
+  // ===== v72 Self-Mastery: Discipline Bank, Passport, Five Pillars, Week and Month in a Nutshell =====
+  const MASTERY_DEFAULT = { levels: [0, 100, 250, 500, 1000, 2500, 5000], features: { me: true, bank: true, letters: true, pillars: true, weekly: true, monthly: true, nsv: true, passport: true } };
+  const mastery = () => { const c = (ctx.config() || {}).mastery || {}; const L = Array.isArray(c.levels) && c.levels.length === 7 && c.levels.every((x, i) => i === 0 || x > c.levels[i - 1]) ? c.levels : MASTERY_DEFAULT.levels; return { levels: L, features: { ...MASTERY_DEFAULT.features, ...(c.features || {}) } }; };
+  const COIN_LEVELS = [["🌱", "The Beginner"], ["🧱", "The Builder"], ["🛡️", "The Guardian"], ["⚔️", "The Warrior"], ["💎", "The Diamond"], ["👑", "The Sovereign"], ["🏛️", "The Stoic Master"]];
+  const startOf = (r) => { const s = S().start, j = r.profile.joinedDate || s; return j > s ? j : s; };
+  // Coins are worked out from the records, one entry per reason per day, so they can never double count or be taken away.
+  // Goals are thresholds: more exercise, less food or longer fasts earn nothing extra.
+  function coinsOn(r, d) {
+    if (beforeJoin(r, d) || d > today()) return [];
+    const st = dayStatus(r, d); if (!st.any && ![r.moments, r.letters, r.victories].some((a) => (a || []).some((x) => x.date === d))) return [];
+    const sc = scorecard(r, d), done = (k) => !!(sc.items.find((x) => x.k === k) || {}).done, out = [];
+    if (glasses(r, d) >= dayWaterTarget(r, d)) out.push(["💧", "Hydration goal", 5]);
+    if (done("move")) out.push(["🏃🏾", "Planned movement", 5]);
+    if (done("sleep")) out.push(["😴", "Healthy sleep", 5]);
+    if (done("journal")) out.push(["📝", "Evening reflection", 5]);
+    if (sc.taskDone) out.push(["🎯", "Daily challenge", 5]);
+    const prev = addDays(d, -1); if (st.any && !beforeJoin(r, prev) && prev >= startOf(r) && !dayStatus(r, prev).any) out.push(["🦋", "Came back after a hard day", 10]);
+    if ((r.moments || []).some((x) => x.date === d)) out.push(["🧭", "ME moment", 3]);
+    if ((r.letters || []).some((x) => x.date === d)) out.push(["✉️", "Letter to future me", 5]);
+    if ((r.victories || []).some((x) => x.date === d)) out.push(["🏅", "Non scale victory", 3]);
+    return out;
+  }
+  const coinLevel = (n) => { const L = mastery().levels; let i = 0; while (i < 6 && n >= L[i + 1]) i++; return { i, emoji: COIN_LEVELS[i][0], name: COIN_LEVELS[i][1], next: i < 6 ? L[i + 1] : null, nextName: i < 6 ? COIN_LEVELS[i + 1][1] : null, from: L[i] }; };
+  function bank(r) {
+    const t = today(), wk = addDays(t, -((new Date(t + "T12:00:00Z").getUTCDay() + 6) % 7));
+    let total = 0, week = 0; const tx = [], reached = [];
+    for (let d = startOf(r); d <= t; d = addDays(d, 1)) {
+      for (const [i, why, n] of coinsOn(r, d)) { const before = coinLevel(total).i; total += n; if (d >= wk) week += n; tx.push({ d, icon: i, why, n }); const after = coinLevel(total).i; if (after > before) reached.push({ d, ...coinLevel(total) }); }
+    }
+    return { total, week, level: coinLevel(total), tx: tx.reverse(), reached };
+  }
+  const PASSPORT = [[1, "🌱", "The Beginning", "First check in"], [3, "🔥", "Momentum", "3 days checked in"], [7, "🛡️", "Commitment", "7 days checked in"], [14, "🦋", "Growth", "14 days checked in"], [30, "💎", "Discipline", "30 days checked in"], [90, "🏛️", "Self-Mastery", "90 days checked in"]];
+  // Stamps count days checked in, not days in a row, so a hard week never takes a stamp away.
+  function passport(r) {
+    let n = 0; const got = {};
+    for (let d = startOf(r); d <= today(); d = addDays(d, 1)) if (dayStatus(r, d).any) { n++; for (const s of PASSPORT) if (n === s[0]) got[s[0]] = d; }
+    return { days: n, stamps: PASSPORT.map(([need, icon, name, how]) => ({ need, icon, name, how, on: got[need] || null })) };
+  }
+  const PILLARS = [
+    ["nourish", "🥗", "Nourish", "Eat with purpose", "#8DBE2D"], ["move", "🏃🏾", "Move", "Move with joy", "#F36F2A"], ["rest", "😴", "Rest", "Recover well", "#3AA0D9"],
+    ["reflect", "📝", "Reflect", "Know yourself", "#F9B233"], ["choose", "🧭", "Choose", "Act with wisdom", "#D81E6A"],
+  ];
+  // Each pillar: share of recorded days its goal was met. No records: null ("Not yet recorded"), never a guessed score.
+  function pillars(r, from, to) {
+    const t = today(), out = {}; for (const [k] of PILLARS) out[k] = { hit: 0, days: 0, recent: [] };
+    for (let d = from > startOf(r) ? from : startOf(r); d <= to && d <= t; d = addDays(d, 1)) {
+      const st = dayStatus(r, d), sc = scorecard(r, d), done = (k) => !!(sc.items.find((x) => x.k === k) || {}).done;
+      const food = r.foods.some((x) => x.date === d) || ["breakfast", "lunch", "dinner", "snack", "food"].some((k) => quickOn(r, d, k));
+      if (food) { out.nourish.days++; if (done("food")) out.nourish.hit++; }
+      const moved = r.exercises.some((x) => x.date === d) || daySteps(r, d) > 0;
+      if (moved) { out.move.days++; if (done("move")) { out.move.hit++; out.move.recent.push(d); } }
+      const sl = sleepOn(r, d); if (sl) { out.rest.days++; if (sl.hours >= sleepTarget(r)) out.rest.hit++; }
+      const refl = done("journal") || (r.moments || []).some((x) => x.date === d) || (r.letters || []).some((x) => x.date === d) || (r.victories || []).some((x) => x.date === d);
+      if (st.any || refl) { out.reflect.days++; if (refl) out.reflect.hit++; }
+      const chose = sc.taskDone || (r.urges || []).some((x) => x.date === d && x.won) || (r.moments || []).some((x) => x.date === d);
+      if (st.any) { out.choose.days++; if (chose) out.choose.hit++; }
+    }
+    return PILLARS.map(([k, icon, name, motto, color]) => ({ k, icon, name, motto, color, days: out[k].days, hit: out[k].hit, pct: out[k].days ? Math.round((out[k].hit / out[k].days) * 100) : null }));
+  }
+  const PILLAR_NEXT = { nourish: "Half a plate of vegetables at lunch and supper, every day.", move: "A 30 minute walk on 5 days.", rest: "Lights out 30 minutes earlier, 5 nights.", reflect: "Three line evening review, every night.", choose: "Press ME before every craving this week." };
+  const WEEK_TITLES = [[85, "👑", "Crown Week", "Exceptional consistency."], [70, "🦁", "Lionhearted Week", "Strong commitment."], [55, "🌻", "Sunshine Week", "Positive progress."], [40, "🐝", "Busy Bee Week", "Steady effort."], [0, "🌈", "Rainbow Ahead", "A fresh chance to rebuild."]];
+  const weekAvg = (r, from) => { let s = 0; for (let i = 0; i < 7; i++) { const d = addDays(from, i); if (d > today() || beforeJoin(r, d)) continue; s += dayWrap(r, d).pct; } return Math.round(s / 7); };
+  function weekWrap(r, sunday) {
+    const from = addDays(sunday, -6), days = [], badges = new Map(); let steps = 0, mins = 0, slp = 0, sn = 0, gl = 0, gn = 0, part = 0, kept = 0;
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(from, i); if (d > today() || beforeJoin(r, d)) { days.push(null); continue; }
+      const w = dayWrap(r, d), any = dayStatus(r, d).any; days.push({ d, emoji: any ? w.emoji : "·", art: any ? w.art : null, title: any ? w.title : "", pct: w.pct });
+      if (any) part++; steps += w.steps; mins += w.minutes; if (w.sleep !== null) { slp += w.sleep; sn++; } if (any) { gl += w.litres; gn++; }
+      if (scorecard(r, d).taskDone) kept++; for (const [i2, n, art] of w.badges) badges.set(n, [i2, art]);
+    }
+    const avg = weekAvg(r, from), prev = weekAvg(r, addDays(from, -7));
+    let t = WEEK_TITLES.find((x) => avg >= x[0]);
+    let prevPart = 0; for (let i = 0; i < 7; i++) { const d = addDays(from, i - 7); if (!beforeJoin(r, d) && d >= S().start && dayStatus(r, d).any) prevPart++; }
+    if (avg < 85 && part >= 3 && prevPart >= 3 && avg >= prev + 15) t = [0, "🦋", "Transformation Week", "You beat your own last week."];
+    const pl = pillars(r, from, sunday).filter((p) => p.pct !== null), strong = [...pl].sort((a, b) => b.pct - a.pct)[0] || null, weak = [...pl].sort((a, b) => a.pct - b.pct)[0] || null;
+    const coins = []; for (let i = 0; i < 7; i++) coins.push(...coinsOn(r, addDays(from, i)));
+    const ws = sortByDate(r.weights.filter((x) => x.date >= addDays(from, -14) && x.date <= sunday)), w0 = ws[0], w1 = ws[ws.length - 1];
+    return { from, to: sunday, avg, prev, emoji: t[1], title: t[2], line: t[3], days, part, steps, minutes: mins, sleep: sn ? Math.round((slp / sn) * 10) / 10 : null, litres: gn ? Math.round((gl / gn) * 10) / 10 : null,
+      coins: coins.reduce((a, x) => a + x[2], 0), badges: [...badges].map(([n, [i2, art]]) => [i2, n, art]), kept, strong, weak, next: weak ? PILLAR_NEXT[weak.k] : PILLAR_NEXT.reflect,
+      victories: (r.victories || []).filter((x) => x.date >= from && x.date <= sunday), weight: w0 && w1 && w0 !== w1 ? { from: w0.kg, to: w1.kg } : null };
+  }
+  function monthWrap(r, ym) {
+    const from = ym + "-01", to = addDays(addDays(from, 32).slice(0, 7) + "-01", -1), pf = addDays(from, -1).slice(0, 7) + "-01", pt = addDays(from, -1);
+    let part = 0, n = 0; const badges = new Set(); let coins = 0;
+    for (let d = from; d <= to && d <= today(); d = addDays(d, 1)) { if (beforeJoin(r, d) || d < S().start) continue; n++; if (dayStatus(r, d).any) part++; for (const b of dayWrap(r, d).badges) badges.add(b[2]); coins += coinsOn(r, d).reduce((a, x) => a + x[2], 0); }
+    const now = pillars(r, from, to), before = pillars(r, pf, pt);
+    return { ym, from, to, part, days: n, pct: n ? Math.round((part / n) * 100) : 0, badges: [...badges], coins, pillars: now.map((p, i) => ({ ...p, prev: before[i].pct })), refl: (r.monthrefl || []).find((x) => x.month === ym) || null, stamps: passport(r).stamps.filter((s) => s.on && s.on >= from && s.on <= to) };
   }
   function scorecard(r, d) {
     const st = dayStatus(r, d), p = P(), mins = activeMinutes(r, d), ruleOn = d >= EAT_RULE_FROM, eat = eating(r, d);
@@ -790,7 +918,7 @@ export function makeEngine(ctx) {
 
   return {
     weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate, planRate,
-    festDrop, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, beforeJoin, challengeWeeks, currentWeek, challengeMonths, weeks, treats, score, periodScore,
+    badgeHistory, mastery, COIN_LEVELS, coinsOn, coinLevel, bank, passport, PILLARS, pillars, weekWrap, monthWrap, WEEK_TITLES, dayWrap, festDrop, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, beforeJoin, challengeWeeks, currentWeek, challengeMonths, weeks, treats, score, periodScore,
     bestStreak, challengeDay, computeAll, weekLoss, QUICK, quickOn, QUICK_MEALS, OFF_PLAN, fastsOn, fastDone, activeFast, isFaster, fastHoursOn, struggling, fastGoalOn, windowFor, nags, missedWeighIns, P, T, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn,
   };
 }
@@ -818,6 +946,24 @@ export const BADGES = {
 };
 
 // Fields of a summary that reveal health information; removed before sharing with other participants.
+// Badge artwork (public/badges/*.webp). Daily titles by share of daily goals; special badges any day.
+export const BADGE_ART = {
+  "crown-day": { name: "Crown Day", kind: "day", desc: "You showed up like royalty!", how: "Reach 90% or more of your daily goals." },
+  "roaring-lion": { name: "Roaring Lion", kind: "day", desc: "Look at you keeping promises to yourself!", how: "Reach 75% to 89% of your daily goals." },
+  "spicy-day": { name: "Spicy Day", kind: "day", desc: "Someone is turning up the heat!", how: "Reach 60% to 74% of your daily goals." },
+  "busy-bee": { name: "Busy Bee", kind: "day", desc: "Little efforts make big things happen.", how: "Reach 40% to 59% of your daily goals." },
+  "tortoise-mode": { name: "Tortoise Mode", kind: "day", desc: "Slow progress is still progress.", how: "Reach 20% to 39% of your daily goals." },
+  "fresh-start": { name: "Fresh Start", kind: "day", desc: "Tomorrow is another opportunity.", how: "Check in on a day under 20%. Every start counts." },
+  "hydration-hero": { name: "Hydration Hero", kind: "special", desc: "You reached your water goal.", how: "Drink your daily water goal." },
+  "sneaker-superstar": { name: "Sneaker Superstar", kind: "special", desc: "You hit your step target.", how: "Reach your daily step goal." },
+  "sleeping-beauty": { name: "Sleeping Beauty", kind: "special", desc: "You rested like a champion.", how: "Sleep your healthy sleep target." },
+  "octopus-mode": { name: "Octopus Mode", kind: "special", desc: "Every arm working: all goals met.", how: "Complete every daily goal on your scorecard." },
+  "promise-keeper": { name: "Promise Keeper", kind: "special", desc: "You kept your promise to yourself.", how: "Complete the daily challenge." },
+  "zen-master": { name: "Zen Master", kind: "special", desc: "You stayed calm and won the moment.", how: "Win a round of the Mind game." },
+  "comeback-butterfly": { name: "Comeback Butterfly", kind: "special", desc: "You came back. That is strength.", how: "Check in after 3 or more days away." },
+  "silent-warrior": { name: "Silent Warrior", kind: "special", desc: "Seven days of quiet consistency.", how: "Check in 7 days in a row (earned again at 14, 21…)." },
+  "diamond-discipline": { name: "Diamond Discipline", kind: "special", desc: "Thirty days. Unbreakable.", how: "Check in 30 days in a row (earned again at 60, 90…)." },
+};
 export const PRIVATE_FIELDS = ["sw", "cw", "lostKg", "pct", "pctSafe", "goal", "rewards", "tooFast", "weightPts", "minor", "habits", "official"];
 // Fields that would give away the final results; hidden from everyone until the Grand Finale reveal.
 export const SEALED_FIELDS = ["total", "habit", "isBL", "isConsistent", "isResilience", "exerciseMinutes"];

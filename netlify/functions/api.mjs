@@ -191,13 +191,32 @@ async function buildState(viewer, { adminView = false } = {}) {
   for (const p of participants) { const sm = summaries[p.memberId], r = records[p.memberId]; if (sm.lostKg > 0) aggregates.lostKg += sm.lostKg; const bw = r.profile.beforeWeight, cw = engine.latestWeight(r); if (bw && cw && bw > cw) aggregates.since2024 += bw - cw; }
   const out = {
     aggregates,
-    serverToday: today, appVersion: APP_VERSION, settings, finale: { revealed, revealAt }, config: { points: config.points, pointsVersion: config.pointsVersion, treat: config.treat, water: config.water, sleep: config.sleep, steps: config.steps, prizes: config.prizes, rulesText: config.rulesText, privacyText: config.privacyText, monthAwards: config.monthAwards || {} },
+    serverToday: today, appVersion: APP_VERSION, settings, finale: { revealed, revealAt }, config: { points: config.points, pointsVersion: config.pointsVersion, treat: config.treat, water: config.water, sleep: config.sleep, steps: config.steps, prizes: config.prizes, rulesText: config.rulesText, privacyText: config.privacyText, monthAwards: config.monthAwards || {}, mastery: config.mastery || null },
     me: publicAccount(viewer), participants, summaries: shared, results,
     myRecord: viewer.memberId ? records[viewer.memberId] || (await getRecord(viewer.memberId)) : null,
     challenges: challenges.filter((c) => c.end >= addDays(t, -31)),
     manualAwards: manualAwards.map((x) => ({ id: x.id, memberId: x.memberId, award: x.award, note: x.note, date: x.date })),
     announcements: announcements.filter((x) => (!x.until || x.until >= t) && (x.to === "all" || x.to === viewer.memberId)).slice(-10).reverse(),
     // Inbox: every message ever sent to this person or to everyone (kept even after the Home banner date ends).
+    hall: await (async () => {
+      // 🏛️ Hall of Champions: weekly recognition (Mon to Sun) for habits, never for eating less or training more.
+      // Thresholds only: days the goal was met, coins, improvement against your own last week, cheers given to others.
+      const vc = (await getJ("_vcheers")) || [], dow = new Date(today + "T12:00:00Z").getUTCDay(), lastSun = addDaysISO(today, -(dow === 0 ? 7 : dow));
+      const CATS = [["consistent", "Most Consistent", "silent-warrior", "days checked in"], ["comeback", "Best Comeback", "comeback-butterfly", "points better than last week"], ["supportive", "Most Supportive", "", "cheers given"],
+        ["hydration", "Hydration Champion", "hydration-hero", "days at the water goal"], ["movement", "Movement Champion", "sneaker-superstar", "days at the movement goal"], ["discipline", "Discipline Champion", "diamond-discipline", "Discipline coins"]];
+      const weekOf = (sun) => {
+        const from = addDaysISO(sun, -6), rows = [];
+        for (const p of participants) {
+          const r = records[p.memberId]; if (!r) continue; let days = 0, water = 0, move = 0, coins = 0;
+          for (let i = 0; i < 7; i++) { const d = addDaysISO(from, i); if (d > today) continue; const st = engine.dayStatus(r, d); if (!st.any) continue; days++; if (st.waterGoal) water++; if ((engine.scorecard(r, d).items.find((x) => x.k === "move") || {}).done) move++; coins += engine.coinsOn(r, d).reduce((s, x) => s + x[2], 0); }
+          const w = engine.weekWrap(r, sun), cheers = vc.filter((x) => x.from === p.memberId && x.to !== p.memberId && x.date >= from && x.date <= sun).length;
+          rows.push({ id: p.memberId, consistent: days, comeback: w.prev > 0 && days >= 3 ? w.avg - w.prev : 0, supportive: cheers, hydration: water, movement: move, discipline: coins });
+        }
+        return { from, to: sun, cats: CATS.map(([k, label, art, unit]) => { const best = Math.max(0, ...rows.map((x) => x[k])), min = k === "comeback" ? 10 : 1; return { k, label, art, unit, value: best, winners: best >= min ? rows.filter((x) => x[k] === best).map((x) => x.id) : [] }; }) };
+      };
+      return { last: weekOf(lastSun), now: weekOf(addDaysISO(lastSun, 7)) };
+    })(),
+    nsvWall: Object.entries(records).flatMap(([id, rr]) => ((rr && rr.victories) || []).filter((x) => x.share && x.date >= addDaysISO(today, -30)).map((x) => ({ who: id, date: x.date, text: x.text, id: x.id }))).sort((x, y) => (x.date < y.date ? 1 : -1)).slice(0, 60),
     myFeedback: viewer.memberId ? ((await getJ("_feedback")) || []).filter((f) => f.memberId === viewer.memberId).slice(-30).reverse().map((f) => ({ id: f.id, area: f.area, message: f.message, date: f.date, status: f.status, reply: f.reply })) : [],
     weekReview,
     // Victory wall: shared wins over cravings (last 14 days), and how many the whole group beat this week.
@@ -239,7 +258,7 @@ async function buildState(viewer, { adminView = false } = {}) {
   out.syncCodeSet = !!viewer.syncHash;
   if (isAdmin) {
     out.admin = {
-      accounts: accounts.map(publicAccount), records: Object.fromEntries(Object.entries(records).map(([k, r]) => [k, { ...r, reflections: r.reflections.map((x) => ({ id: x.id, date: x.date })) }])), config, adjustments, announcements: announcements.slice().reverse(),
+      accounts: accounts.map(publicAccount), records: Object.fromEntries(Object.entries(records).map(([k, r]) => [k, { ...r, reflections: r.reflections.map((x) => ({ id: x.id, date: x.date })), moments: (r.moments || []).map((x) => ({ id: x.id, date: x.date })), letters: (r.letters || []).map((x) => ({ id: x.id, date: x.date })), monthrefl: [], victories: (r.victories || []).filter((x) => x.share) }])), config, adjustments, announcements: announcements.slice().reverse(),
       alerts: await safetyAlerts(engine, today),
       feedback: ((await getJ("_feedback")) || []).slice().reverse(),
       parents: parentLinks(config),
@@ -265,7 +284,8 @@ async function markJoined(memberId) {
 
 // ---------- validation of participant entries ----------
 const ABOUT_KEYS = ["favFoods", "favExercise", "biggestChallenge", "motivation", "support"];
-const TYPES = ["foods", "exercises", "weights", "treats", "tasks", "reflections", "challenges", "water", "sleep", "steps", "checkins", "measures", "routine", "quick", "fasts", "struggles", "urges"];
+const TYPES = ["foods", "exercises", "weights", "treats", "tasks", "reflections", "challenges", "water", "sleep", "steps", "checkins", "measures", "routine", "quick", "fasts", "struggles", "urges", "moments", "letters", "victories", "monthrefl"];
+const addDaysISO = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 function cleanEntry(type, e = {}, today) {
   const base = { id: str(e.id, 40) || rid(6), date: isDate(e.date) ? e.date : null };
   if (!base.date || base.date > today || base.date < "2026-11-01") throw httpErr(400, "That date cannot be used.");
@@ -307,6 +327,25 @@ function cleanOther(type, e, base, today) {
     return { ...base, kind: e.kind, before: n(e.before), after: n(e.after), won: !!e.won, kcal: e.won ? kinds[e.kind] : 0, mins: Math.max(0, Math.min(60, Math.round(Number(e.mins) || 0))), tasks: Math.max(0, Math.min(10, Number(e.tasks) || 0)), time: saTime(),
       where: pick(e.where, ["home", "work", "school", "out", "road", "shops"]), trigger: pick(e.trigger, ["stress", "bored", "tired", "saw", "people", "habit", "hungry", "sad", "party"]),
       feel: pick(e.feel, ["proud", "strong", "calm", "control", "surprised", "determined", "okay", "disappointed", "guilty"]), next: pick(e.next, ["water", "walk", "house", "meal", "sleep", "buddy", "snack"]), share: !!e.share, caption: pick(e.caption, CAPTIONS) };
+  }
+  // v72 Self-Mastery records. Moments, letters and month reflections are private to their owner.
+  if (type === "moments") {
+    const kinds = ["stress", "motivation", "giveup", "compare", "disappointed", "habit", "think", "other"];
+    if (!kinds.includes(e.kind)) throw httpErr(400, "Please choose what you are struggling with.");
+    return { ...base, kind: e.kind, feel: str(e.feel, 40), control: str(e.control, 60), choice: str(e.choice, 60), note: str(e.note, 300), breath: !!e.breath, time: saTime() };
+  }
+  if (type === "letters") {
+    const text = str(e.text, 4000); if (!text || text.length < 3) throw httpErr(400, "Write your letter first.");
+    const openOn = isDate(e.openOn) ? e.openOn : null; if (!openOn || openOn <= today || openOn > addDaysISO(today, 3660)) throw httpErr(400, "Choose when to open it.");
+    return { ...base, openOn, prompt: str(e.prompt, 120), text };
+  }
+  if (type === "victories") {
+    const text = str(e.text, 140); if (!text) throw httpErr(400, "Choose or write your victory.");
+    return { ...base, text, kind: str(e.kind, 20), share: !!e.share };
+  }
+  if (type === "monthrefl") {
+    if (!/^\d{4}-\d{2}$/.test(e.month || "")) throw httpErr(400, "Month missing.");
+    return { ...base, month: e.month, a1: str(e.a1, 600), a2: str(e.a2, 600), a3: str(e.a3, 600), a4: str(e.a4, 600) };
   }
   if (type === "struggles") {
     const kinds = ["cravings", "tired", "mood", "time", "motivation", "hungry", "pain", "scale", "other", "better"];
@@ -479,6 +518,7 @@ async function handleData(req, body) {
         for (const [pid, kids] of Object.entries(childrenByParent(cfg, accounts))) if (kids.includes(acct.memberId)) { const pa = accounts.find((a) => a.memberId === pid), rec = pa && (await getJ("push/" + pa.id)); if (rec && rec.subs && rec.subs.length) await sendPush(pa.id, rec, { title: `⏳ ${acct.name.split(" ")[0]}: ${e.goal} h ${e.kind === "dry" ? "DRY fast" : "water fast"}`, body: `Ends ${new Date((fastMin(e.start) + e.goal * 60) * 60000).toISOString().slice(11, 16)}${e.kind === "dry" ? " · no water" : ""}`, url: "/" }); }
       } catch (err) { console.log("parent fast push failed", err.message); }
     }
+    if (body.type === "monthrefl") r.monthrefl = (r.monthrefl || []).filter((x) => x.month !== e.month);
     if (body.type === "quick") r.quick = (r.quick || []).filter((x) => !(x.date === e.date && x.kind === e.kind)); // one answer per habit per day; tapping again changes it
     // Honesty rule: entries can only be made for today (South African time). No back dating, no future dates.
     if (e.date !== today) throw httpErr(400, "You can only log things for today. Missed days cannot be filled in afterwards.");
@@ -628,6 +668,8 @@ async function handleAdmin(req, body) {
       steps: { goal: num(c.steps?.goal ?? cur.steps?.goal ?? 7500, 1000, 30000) },
       finale: cur.finale,
       prizes: { bl: num(c.prizes?.bl ?? cur.prizes?.bl ?? 10000, 0, 1000000), effort: num(c.prizes?.effort ?? cur.prizes?.effort ?? 2000, 0, 1000000) },
+      mastery: (() => { const m = c.mastery || cur.mastery || {}, L = Array.isArray(m.levels) ? m.levels.map((x) => num(x, 0, 1000000)) : null, ok = L && L.length === 7 && L[0] === 0 && L.every((x, i) => i === 0 || x > L[i - 1]);
+        const F = {}; for (const k of ["me", "bank", "letters", "pillars", "weekly", "monthly", "nsv", "passport"]) F[k] = (m.features || {})[k] !== false; return { levels: ok ? L : [0, 100, 250, 500, 1000, 2500, 5000], features: F }; })(),
       autoApprove: !!(c.autoApprove ?? cur.autoApprove), rulesText: str(c.rulesText ?? cur.rulesText, 4000), privacyText: str(c.privacyText ?? cur.privacyText, 6000),
     };
     // Keep everything else saved in the config (buddies, parent links, monthly award results).
@@ -803,7 +845,7 @@ function parentMessage(reports) {
 const CAPTIONS = ["proud", "hard", "lesson", "withme", "day1", "grateful"];
 const MIND_REACTS = ["👏🏾", "💪🏾", "🔥", "🙏🏾"];
 const FEEDBACK_AREAS = ["Food logging", "Exercise", "Water and sleep", "Points and awards", "Leaderboard", "Reminders", "Coach and challenges", "Profile and progress", "Something is not working", "New feature idea", "Other"];
-const DEFAULT_PUSH_PREFS = { messages: true, prayer: true, fasting: true, nags: true, meals: true, water: true, night: true, weighin: true, nudge: true, vitamin: true, meditate: true, journal: true, alerts: true };
+const DEFAULT_PUSH_PREFS = { messages: true, prayer: true, fasting: true, nags: true, meals: true, water: true, night: true, weighin: true, nudge: true, vitamin: true, meditate: true, journal: true, alerts: true, weekly: true, letters: true };
 const cleanPrefs = (p) => Object.fromEntries(Object.keys(DEFAULT_PUSH_PREFS).map((k) => [k, p[k] !== false]));
 async function vapid() {
   let v = await getJ("_vapid");
@@ -920,7 +962,7 @@ export async function runScheduled(nowHM = env("TEST_TIME") || saTime()) {
   for (const b of blobs) {
     const id = b.key.slice(5), rec = await getJ(b.key); if (!rec || !rec.subs || !rec.subs.length) continue;
     const prefs = { ...DEFAULT_PUSH_PREFS, ...(rec.prefs || {}) }, sent = (rec.sent && rec.sent[today]) || [];
-    const send = async (key, title, body, url = "/") => { if (sent.includes(key)) return; if (await sendPush(id, rec, { title, body, url })) { sent.push(key); out.sent.push([rec.name, key]); } };
+    const send = async (key, title, body, url = "/", icon) => { if (sent.includes(key)) return; if (await sendPush(id, rec, { title, body, url, ...(icon ? { icon } : {}) })) { sent.push(key); out.sent.push([rec.name, key]); } };
     const r = rec.memberId ? await getRecord(rec.memberId) : null;
     if (r) {
       // A running fast: no meal or water nagging while fasting (water still for water fasts); prayer times for religious fasts.
@@ -960,6 +1002,13 @@ export async function runScheduled(nowHM = env("TEST_TIME") || saTime()) {
       if (prefs.meditate && due("12:30") && !done("meditate")) await send("med", "🧘🏾 5 minute pause", "Breathe slowly for 5 minutes.", "/");
       if (prefs.journal && due("21:00") && !done("write")) await send("write", "✍🏾 Quick journal", "Write a few lines about today.", "/");
       // Missed a weigh in: a short reminder every second morning until it is caught up.
+      { // v72: Week in a Nutshell (Sunday 20:30), The Person I Am Becoming (last day of the month, 21:15), letters ready (08:00).
+        const F = engine.mastery().features, sunday = new Date(today + "T12:00:00Z").getUTCDay() === 0, monthEnd = addDaysISO(today, 1).slice(8) === "01";
+        if (F.weekly && prefs.weekly && sunday && due("20:30")) { const w = engine.weekWrap(r, today); await send("week", `${w.emoji} ${w.title}`, "Your Week in a Nutshell is ready.", "/#week"); }
+        if (F.monthly && prefs.weekly && monthEnd && due("21:15")) await send("month", "🌱 The Person I Am Becoming", "Your month in a nutshell is ready.", "/#month");
+        if (F.letters && prefs.letters && due("08:00") && (r.letters || []).some((x) => x.openOn === today)) await send("letter", "✉️ A letter from your past self", "It is ready to open.", "/#letters");
+      }
+      if (!(new Date(today + "T12:00:00Z").getUTCDay() === 0 && engine.mastery().features.weekly && prefs.weekly) && due("20:30") && (r.foods.some((x) => x.date === today) || r.exercises.some((x) => x.date === today) || r.checkins?.some?.((x) => x.date === today))) { const w = engine.dayWrap(r, today); await send("wrap", `${w.emoji} ${w.title}`, `Your day in a nutshell${w.badges.length ? ` · ${w.badges.length} badge${w.badges.length === 1 ? "" : "s"}` : ""}. Tap to see.`, "/#wrap", `/badges/${w.art}.webp`); }
       if (prefs.weighin && today === "2027-01-08" && due("19:00")) await send("fwe", "⚖️ Final festive weigh in tomorrow", "Sat 9 Jan. 3 kg wins a shot at R1 000.", "/");
       if (prefs.weighin && today === "2027-01-09" && due("07:00")) await send("fwd", "⚖️ Final weigh in today", "See Dr Benadette. Good luck!", "/");
       { const fd = engine.festDrop(r); if (fd && fd.fast && due("08:00")) await send("ffast", "⚠️ Weight dropping too fast", fd.faster ? "Break your fast with a full meal today. Safe beats fast." : "Eat 3 full meals today. Safe beats fast.", "/"); }

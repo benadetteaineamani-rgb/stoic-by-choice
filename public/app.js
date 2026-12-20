@@ -2,7 +2,7 @@
    Talks to the secure API in netlify/functions/api.mjs. Points, rankings and awards are calculated on the
    server with the same rules file (core.js) that this app uses for display. */
 import { FOODS, FOOD_BY_ID, CATEGORIES, SERVINGS, GRAM_CHIPS, foodKcal, searchFoods } from "./foods.js";
-import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, WEIGH_MIN_PER_WEEK, DEFAULT_SETTINGS, DEFAULT_CONFIG, AVATARS, DAILY_TASKS, taskFor, BADGES, HOLIDAYS, MOODS, SLEEP_QUALITY, JOURNAL_CHECKS, KCAL_PER_KG, todaySA, addDays, diffDays, pad, dow, holiday, emptyRecord, normRecord } from "./core.js";
+import { BADGE_ART, APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finaleTime, MOVE_MINUTES, PLANS, NOT_ALLOWED, WEIGH_MIN_PER_WEEK, DEFAULT_SETTINGS, DEFAULT_CONFIG, AVATARS, DAILY_TASKS, taskFor, BADGES, HOLIDAYS, MOODS, SLEEP_QUALITY, JOURNAL_CHECKS, KCAL_PER_KG, todaySA, addDays, diffDays, pad, dow, holiday, emptyRecord, normRecord } from "./core.js";
 
 (() => {
   "use strict";
@@ -164,7 +164,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
     state.challenges = data.challenges || [];
     state.manualAwards = data.manualAwards || [];
     state.announcements = data.announcements || [];
-    state.inbox = data.inbox || []; state.myFeedback = data.myFeedback || []; state.feedbackAreas = data.feedbackAreas || []; state.myChildren = data.myChildren || []; state.weekReview = data.weekReview || []; state.victories = data.victories || {};
+    state.inbox = data.inbox || []; state.nsvWall = data.nsvWall || []; state.hall = data.hall || null; state.myFeedback = data.myFeedback || []; state.feedbackAreas = data.feedbackAreas || []; state.myChildren = data.myChildren || []; state.weekReview = data.weekReview || []; state.victories = data.victories || {};
     state.aggregates = data.aggregates || null;
     state.buddy = data.buddy || null; state.cheers = data.cheers || { received: [], sent: [] }; state.push = data.push || null; state.syncCodeSet = !!data.syncCodeSet;
     state.finale = data.finale || state.finale || { revealed: false, revealAt: null };
@@ -184,6 +184,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
       const before = key();
       applyState(data); setSync();
       { const d = todayStr(); if (needCheckin() && state.tab !== "admin" && (initial || state.openDay !== d || GATED.includes(state.tab))) { state.tab = "today"; state.logMode = undefined; initial = true; } state.openDay = d; }
+      if (initial) setTimeout(checkNewBadges, 3000);
       if (initial || key() !== before) safeRender();
     } catch (e) {
       if (e.status === 401 || e.status === 403) return signedOut(e.status === 403 ? esc(e.message) : null);
@@ -191,7 +192,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
     }
   }
   async function send(body) {
-    if (["add", "addMany"].includes(body.action) && !["checkins", "struggles"].includes(body.type) && needCheckin() && !(body.type === "fasts" && activeFast(rec(state.me)))) { checkinFirst(); return false; }
+    if (["add", "addMany"].includes(body.action) && !["checkins", "struggles", "moments"].includes(body.type) && needCheckin() && !(body.type === "fasts" && activeFast(rec(state.me)))) { checkinFirst(); return false; }
     state.busy = true; setSync("Saving…");
     try { applyState(await api("data", { method: "POST", body })); return true; }
     catch (e) {
@@ -213,7 +214,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
 
   // ---------- Rules engine (the same code the server uses for the official points) ----------
   const E = makeEngine({ settings, config: () => state.config, today: todayStr, challengeDefs: () => state.challenges, adjustments: () => [] });
-  const { festDrop, weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate,
+  const { badgeHistory, mastery, COIN_LEVELS, bank, passport, pillars, weekWrap, monthWrap, dayWrap, festDrop, weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate,
     planRate, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, weeks, treats, challengeDay, challengeWeeks, currentWeek, challengeMonths, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn, QUICK, quickOn, QUICK_MEALS, OFF_PLAN, fastsOn, fastDone, activeFast, isFaster, struggling, windowFor, fastGoalOn, nags, missedWeighIns } = E;
   const treatOn = (r, d) => (r.treats || []).some((t) => t.date === d);
   const sortByDate = (arr) => [...arr].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -599,6 +600,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
     $("#dateline").textContent = `${fmtDate(todayStr())}${holiday(todayStr()) ? " 🇿🇦 " + holiday(todayStr()) : ""} · ` + (cd.phase === "on" ? `Day ${cd.day} of ${cd.total} · ${(() => { const t = todayStr(), w = challengeWeeks(), m = challengeMonths(), cw = w.find((x) => x.w0 <= t && t <= x.w1), cm = m.find((x) => x.from <= t && t <= x.to); return `Week ${cw ? cw.n : "–"} of ${w.length} · Month ${cm ? cm.n : "–"} of ${m.length}`; })()} · ${cd.left} days to go` : cd.phase === "before" ? `Challenge starts in ${cd.toStart} day${cd.toStart === 1 ? "" : "s"}` : "Challenge complete 🏁");
     const a = state.account, signedIn = !!(state.session && a);
     { const ib = $("#inboxBtn"), n = signedIn && !state.pending ? unreadCount() : 0; ib.hidden = !(signedIn && !state.pending); ib.classList.toggle("on", state.tab === "inbox"); $("#inboxBadge").hidden = !n; $("#inboxBadge").textContent = n > 9 ? "9+" : n; ib.setAttribute("aria-label", n ? `Inbox, ${n} unread` : "Inbox"); }
+    meFab();
     { const fb = $("#fastFab"), af = signedIn && !state.pending && state.me ? activeFast(rec(state.me)) : null; fb.hidden = !(signedIn && !state.pending && state.me); if (!fb.hidden) { fb.innerHTML = af ? fastPillText(af) : "⏳ Fast"; fb.classList.toggle("on", !!af); } }
     { const fp = $("#fastPill"), af = signedIn && !state.pending && state.me ? activeFast(rec(state.me)) : null; fp.hidden = true; /* the round ⏳ button shows the time left */ }
     $("#whoBtn").innerHTML = signedIn ? `${avatarImg(a.avatar)}${esc(a.name.split(" ")[0])} ▾` : "🔒 Sign in";
@@ -607,7 +609,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
     $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === state.tab));
     if (!signedIn) { $("#view").innerHTML = viewAuth(); bindAuth(); return; }
     if (state.pending || !state.me) { $("#view").innerHTML = viewPending(); bindAuth(); return; }
-    const views = { today: viewToday, challenge: viewChallenge, log: () => isJunior() && !state.junDetail ? juniorCard() : ({ move: viewMove, water: viewWater, sleep: viewSleep, journal: viewJournal }[state.logMode] || viewFood)(), food: viewFood, move: viewMove, board: viewBoard, awards: viewAwards, calendar: viewCalendar, profile: viewProfile, recipes: viewRecipes, inbox: viewInbox, festive: () => festiveCard(rec(state.me)) || `<section class="card"><p>The festive challenge has ended.</p></section>`, review: viewReview, fast: viewFast, goalplan: viewGoalPlan, story: viewStory, mind: viewMind, calc: viewCalc, me: viewMe, admin: viewAdmin };
+    const views = { today: viewToday, challenge: viewChallenge, log: () => isJunior() && !state.junDetail ? juniorCard() : ({ move: viewMove, water: viewWater, sleep: viewSleep, journal: viewJournal }[state.logMode] || viewFood)(), food: viewFood, move: viewMove, board: viewBoard, awards: viewAwards, calendar: viewCalendar, profile: viewProfile, recipes: viewRecipes, inbox: viewInbox, wrap: viewWrap, self: viewSelf, badges: viewBadges, hall: viewHall, moments: viewMoments, bank: viewBank, passport: viewPassport, letters: viewLetters, nsv: viewNsv, pillars: viewPillars, week: viewWeek, month: viewMonth, festive: () => festiveCard(rec(state.me)) || `<section class="card"><p>The festive challenge has ended.</p></section>`, review: viewReview, fast: viewFast, goalplan: viewGoalPlan, story: viewStory, mind: viewMind, calc: viewCalc, me: viewMe, admin: viewAdmin };
     if (state.tab === "admin" && a.role !== "admin") state.tab = "today";
     const canBack = state.tab !== "today" || navStack.length > 0, canFwd = fwdStack.length > 0;
     $("#view").innerHTML = (canBack || canFwd ? `<div class="navrow"><button class="backbtn" data-back ${canBack ? "" : "disabled"}>‹ Back</button><button class="backbtn fwd" data-fwd ${canFwd ? "" : "disabled"}>Forward ›</button></div>` : "") + (views[state.tab] || viewToday)();
@@ -1310,7 +1312,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
   const GATED = ["log", "fast"];
   function checkinFirst() { state.tab = "today"; render(); window.scrollTo({ top: 0, behavior: "smooth" }); toast("👋🏾 Check in first."); }
   function viewToday() {
-    if (isJunior() && !state.junDetail) return `${needCheckin() ? bigCheckin() : festButton(rec(state.me))}${installCard()}
+    if (isJunior() && !state.junDetail) return `${needCheckin() ? bigCheckin() : festButton(rec(state.me)) + wrapButton(rec(state.me))}${installCard()}
       ${catchWeighCard(rec(state.me))}
       ${fastBanner()}
       ${rec(state.me).profile.fastPlan && !activeFast(rec(state.me)) ? fastingCard() : ""}
@@ -1612,10 +1614,10 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
     g.fillStyle = "#CFC3A8"; g.font = "600 34px system-ui, sans-serif"; g.fillText("#StoicByChoice  #MasterYourMind", 90, H - 120);
     return new Promise((ok) => c.toBlob((b) => ok(b), "image/png"));
   }
-  async function shareOut(title, text, sub) {
+  async function shareOut(title, text, sub, img) {
     const full = `${title}\n${text}\n${sub ? sub + "\n" : ""}#StoicByChoice #MasterYourMind`, url = location.origin;
     try {
-      const blob = await storyImage(title, text, sub), file = new File([blob], "stoic-by-choice-story.png", { type: "image/png" });
+      const blob = img || await storyImage(title, text, sub), file = new File([blob], "stoic-by-choice-story.png", { type: "image/png" });
       if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: full, title: "Stoic by Choice" }); return; }
       state.shareBlob = blob;
     } catch (e) { if (e && e.name === "AbortError") return; }
@@ -1800,6 +1802,349 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
   ] };
   // "Can't hurt me" mindset (after David Goggins): no self pity, push past the first "I'm done". Effort, never starving.
   const PUSH = ["🪞 Mirror: say your real weight out loud. No excuses.", "🍪 Cookie jar: remember one hard thing you beat.", "⏱️ When you want to stop the walk, go 10 more minutes.", "🙅🏾 No pity today. Feel the craving. Don't obey it.", "🔥 Do the walk you least want to do.", "🧊 Uncomfortable? Good. That's growth.", "🪞 Mirror: write one lie you tell yourself about food.", "💪 One more set than yesterday.", "🍪 Cookie jar: add today's win.", "🎯 Party plan done before you arrive.", "🌅 No one is coming to save you. Start.", "⚖️ The scale is truth. Face it, then go.", "🧠 Your mind quits at 40%. Push on.", "🏁 Finish harder than you started.", "⏳ 5 days. Every meal counts.", "🔥 Comfort is the enemy this week.", "💪 Push past the first \"I'm done\".", "🪞 Mirror: did you earn today?", "🏁 Leave nothing on the table."];
+  // 🌙 Day in a nutshell: what I ate, what I did, what I burned, and a name for the day.
+  function wrapDay() { const t = todayStr(); return state.wrapDay && state.wrapDay <= t ? state.wrapDay : nowHM() < "12:00" ? addDays(t, -1) : t; }
+  function wrapButton(r) {
+    const t = todayStr(), hm = nowHM(); if (hm >= "12:00" && hm < "18:00") return "";
+    const d = hm < "12:00" ? addDays(t, -1) : t, w = dayWrap(r, d);
+    if (d < (r.profile.joinedDate || "")) return "";
+    return `<button type="button" class="festbtn wrapbtn" data-wrapgo="${d}"><span>${w.any ? bImg(w.art, "b-btn") : w.emoji}</span><span class="grow"><b>${d === t ? "My day in a nutshell" : "Yesterday in a nutshell"}</b><small>${esc(w.title)} · ${w.earned}/${w.max} pts</small></span><span>›</span></button>`;
+  }
+  const ART = (k) => `/badges/${k}.webp`;
+  const bImg = (k, cls = "") => k && BADGE_ART[k] ? `<img class="bimg ${cls}" src="${ART(k)}" alt="${esc(BADGE_ART[k].name)}" loading="lazy" decoding="async">` : "";
+  const loadImg = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+  const LOGO = { navy: "#14285A", orange: "#F36F2A", yellow: "#F9B233", blue: "#3AA0D9", green: "#8DBE2D", pink: "#D81E6A" };
+  function wrapTiles(w, hide) {
+    return [
+      ["👟", fmt(w.steps), "Steps", LOGO.blue],
+      ["💧", `${fmt(w.litres, 1)} L`, "Water", "#2BB3C0"],
+      ["⭐", String(w.earned), "Points", LOGO.yellow],
+      ["🥗", hide ? "•••" : fmt(Math.round(w.eaten)), "kcal eaten", LOGO.green],
+      ["🏃🏾", `${w.minutes} min`, "Exercise", LOGO.orange],
+      ["😴", w.sleep === null ? "–" : `${fmt(w.sleep, 1)} h`, "Sleep", LOGO.pink],
+    ];
+  }
+  function viewWrap() {
+    const r = rec(state.me), d = wrapDay(), w = dayWrap(r, d), first = nameOf(state.me).split(" ")[0], t = todayStr();
+    const kc = (n) => fmt(Math.round(n)), hide = store.get("sbc_wrap_hide", false);
+    const foods = w.foods.length ? w.foods.map((f) => `<li><span>${esc(f.time || "")}</span><span class="grow">${esc(f.meal ? f.meal + ": " : "")}${esc(f.name)}${f.onPlan === "no" || f.onPlan === "partly" ? ` <em class="offplan">outside my plan</em>` : ""}</span><b>${kc(f.kcal)}</b></li>`).join("")
+      : (() => { const taps = ["breakfast", "lunch", "dinner", "snack"].filter((k) => quickOn(r, d, k)).map((k) => `<li><span class="grow">${k[0].toUpperCase() + k.slice(1)}</span><b>${esc(String(quickOn(r, d, k)))}</b></li>`).join(""); return taps || `<li class="muted">Nothing logged.</li>`; })();
+    const ex = w.exercises.length ? w.exercises.map((e) => `<li><span class="grow">${esc(e.name || e.activity || "Exercise")}${e.minutes ? " · " + e.minutes + " min" : ""}</span><b>${kc(e.kcal || 0)} kcal</b></li>`).join("") : `<li class="muted">No exercise logged.</li>`;
+    return `<div class="row between wrapnav"><button type="button" class="btn ghost small" data-wrapday="${addDays(d, -1)}">‹ Day before</button><button type="button" class="btn ghost small" data-wrapday="${addDays(d, 1)}" ${d >= t ? "disabled" : ""}>Next ›</button></div>
+    <section class="wrapcard">
+      <p class="wrapkicker">Stoic by Choice • Biggest Loser</p>
+      <h2 class="wrapname">${esc(first)}'s Day in a Nutshell</h2>
+      <p class="wrapdate">${fmtDate(d, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
+      <div class="wraphero">${bImg(w.art, "b-hero")}<h2>${esc(w.title)}</h2><p>${esc(w.line)}</p></div>
+      <div class="wrapbar"><i style="width:${w.pct}%"></i></div><p class="wrappct">${w.pct}% of daily goals achieved</p>
+      <div class="wraptiles">${wrapTiles(w, hide).map(([i, v, l, c]) => `<div style="--c:${c}"><span>${i}</span><b>${v}</b><small>${l}</small></div>`).join("")}</div>
+      ${w.badges.length ? `<div class="wrapbadges"><b>🏆 Badges unlocked today</b><div class="badgerow">${w.badges.map(([, n, k]) => `<button type="button" class="badgepick" data-badge="${k}">${bImg(k, "b-chip")}<small>${esc(n)}</small></button>`).join("")}</div></div>` : ""}
+      <p class="wrapquote">Every day, I am becoming someone I can rely on.</p>
+      <p class="wrapfoot">STOIC BY CHOICE | Self-mastery is the real victory.</p>
+    </section>
+    <label class="wraphide"><input type="checkbox" data-wraphide ${hide ? "checked" : ""}> Hide calories when I share</label>
+    <button type="button" class="btn full" data-wrapshare>📤 Share my day</button>
+    <details class="fold"><summary>🍽️ What I ate · 🏃🏾 What I did</summary>
+      <ul class="wraplist">${foods}</ul><h3 style="margin:12px 0 6px">🏃🏾 What I did</h3><ul class="wraplist">${ex}</ul></details>
+    ${meVsYesterday(r, d)}${mirrorCard(r, d)}`;
+  }
+  // Share image (1080 × 1350), drawn in the logo colours, for WhatsApp and Instagram.
+  async function wrapImage(w, first, hide) {
+    const W = 1080, H = 1350, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d");
+    const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#E3F6EC"); bg.addColorStop(0.5, "#FFFFFF"); bg.addColorStop(1, "#E1F1FA"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const F = (wt, sz) => `${wt} ${sz}px Montserrat, system-ui, sans-serif`, C = (txt, y, font, col) => { g.font = font; g.fillStyle = col; g.textAlign = "center"; g.fillText(txt, W / 2, y); };
+    C("STOIC BY CHOICE • BIGGEST LOSER", 80, F(700, 26), LOGO.orange);
+    C(`${first}'s Day in a Nutshell`, 150, F(800, 56), LOGO.navy);
+    C(fmtDate(w.d, { weekday: "long", day: "numeric", month: "long", year: "numeric" }), 200, F(500, 30), "#51607E");
+    { const hi = await loadImg(ART(w.art)); if (hi) g.drawImage(hi, W / 2 - 80, 212, 160, 160); else C(w.emoji, 330, F(400, 120), LOGO.navy); }
+    const tg = g.createLinearGradient(260, 0, 820, 0); tg.addColorStop(0, LOGO.orange); tg.addColorStop(1, LOGO.pink); C(w.title, 430, F(800, 84), tg);
+    C(w.line, 488, F(500, 36), LOGO.navy);
+    const bx = 140, bw = 800, by = 530; g.fillStyle = "#DDE6EE"; g.beginPath(); g.roundRect(bx, by, bw, 20, 10); g.fill();
+    const rb = g.createLinearGradient(bx, 0, bx + bw, 0); [LOGO.orange, LOGO.yellow, LOGO.green, LOGO.blue, LOGO.pink].forEach((c, i) => rb.addColorStop(i / 4, c)); g.fillStyle = rb; g.beginPath(); g.roundRect(bx, by, Math.max(20, (bw * w.pct) / 100), 20, 10); g.fill();
+    C(`${w.pct}% of daily goals achieved`, 600, F(700, 30), "#B7791F");
+    wrapTiles(w, hide).forEach(([i, v, l, c], k) => { const x = 90 + (k % 3) * 310, y = 640 + Math.floor(k / 3) * 230; g.fillStyle = "#FFFFFF"; g.beginPath(); g.roundRect(x, y, 280, 205, 26); g.fill(); g.fillStyle = c; g.beginPath(); g.roundRect(x, y, 280, 12, [26, 26, 0, 0]); g.fill();
+      g.textAlign = "center"; g.font = F(400, 52); g.fillStyle = LOGO.navy; g.fillText(i, x + 140, y + 80); g.font = F(800, 50); g.fillText(v, x + 140, y + 145); g.font = F(500, 28); g.fillStyle = "#51607E"; g.fillText(l, x + 140, y + 185); });
+    if (w.badges.length) { C("🏆 Badges unlocked today", 1112, F(800, 30), "#B7791F"); const list = w.badges.slice(0, 6), sz = 92, gap = 14, x0 = W / 2 - (list.length * sz + (list.length - 1) * gap) / 2;
+      for (let k = 0; k < list.length; k++) { const bi = await loadImg(ART(list[k][2])); if (bi) g.drawImage(bi, x0 + k * (sz + gap), 1124, sz, sz); } }
+    C("Every day, I am becoming someone I can rely on.", 1268, "italic " + F(600, 30), LOGO.navy);
+    C("STOIC BY CHOICE | Self-mastery is the real victory.", 1320, F(700, 22), "#51607E");
+    return await new Promise((res) => cv.toBlob(res, "image/png"));
+  }
+  // ===================== Hall of Champions =====================
+  function viewHall() {
+    const H = state.hall; if (!H) return `<section class="card"><p>Loading…</p></section>`;
+    const tab = state.hallTab === "now" ? "now" : "last", w = H[tab];
+    const val = (c) => c.k === "comeback" ? `+${c.value}` : String(c.value);
+    return `<section class="collect"><p class="wrapkicker">Stoic by Choice • Weekly recognition</p><h2 class="wrapname">🏛️ Hall of Champions</h2><p class="wrapdate">${fmtDate(w.from, { day: "numeric", month: "short" })} to ${fmtDate(w.to, { day: "numeric", month: "short" })}</p>
+      <div class="row" style="margin:10px 0"><button type="button" class="btn ${tab === "last" ? "" : "ghost"} small full" data-halltab="last">Last week</button><button type="button" class="btn ${tab === "now" ? "" : "ghost"} small full" data-halltab="now">This week so far</button></div>
+      <div class="hallgrid">${w.cats.map((c) => `<div class="hallcard">${c.art ? bImg(c.art, "b-chip") : `<span class="hallemoji">🤝🏾</span>`}<b>${esc(c.label)}</b>
+        ${c.winners.length ? `<div class="hallwin">${c.winners.map((id) => `<span>${avatar(id, "sm")}<small>${esc(nameOf(id).split(" ")[0])}</small></span>`).join("")}</div><small class="hallval">${val(c)} ${esc(c.unit)}</small>` : `<small class="hallval">${tab === "now" ? "Still open. It could be you." : "No winner this week."}</small>`}</div>`).join("")}</div>
+      <p class="note" style="text-align:center;margin-top:12px">Habits, not hunger: champions are chosen by goals kept, coins, cheers and beating your own last week. Never by eating less or training more.</p></section>`;
+  }
+  // Me vs Yesterday: only against yourself.
+  function meVsYesterday(r, d) {
+    const a = dayWrap(r, d), b = dayWrap(r, addDays(d, -1)), row = (icon, l, x, y, dec = 0) => { const diff = Math.round((x - y) * (dec ? 10 : 1)) / (dec ? 10 : 1); return `<div><span>${icon} ${l}</span><b>${fmt(x, dec)}</b><small class="${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${diff > 0 ? "▲ " + fmt(diff, dec) : diff < 0 ? "▼ " + fmt(-diff, dec) : "="}</small></div>`; };
+    return `<section class="card"><h2>🪞 Me vs Yesterday</h2><p class="note" style="margin-top:0">Only you against you.</p><div class="mvy">
+      ${row("⭐", "Points", Math.max(0, a.earned), Math.max(0, b.earned))}${row("👟", "Steps", a.steps, b.steps)}${row("🏃🏾", "Active min", a.minutes, b.minutes)}${row("💧", "Glasses", a.glasses, b.glasses)}${row("😴", "Sleep h", a.sleep || 0, b.sleep || 0, 1)}</div></section>`;
+  }
+  // The Evening Stoic Mirror: three questions, saved as tonight's journal (counts for the journal point and a coin deposit).
+  function mirrorCard(r, d) {
+    if (d !== todayStr()) return "";
+    const done = (r.reflections || []).some((x) => x.date === d && x.prompt === "Evening Stoic Mirror");
+    return `<section class="card mirror"><h2>🌙 The Evening Stoic Mirror</h2>${done ? `<p>✅ Done for tonight. Sleep well.</p>` : `<form class="form" id="mirrorForm">
+      <label>What did I do well today?<textarea id="mi1" rows="2" maxlength="600"></textarea></label>
+      <label>Where did my impulses influence my choices?<textarea id="mi2" rows="2" maxlength="600"></textarea></label>
+      <label>What will I do differently tomorrow?<textarea id="mi3" rows="2" maxlength="600"></textarea></label>
+      <button class="btn full">Save my mirror</button></form>`}</section>`;
+  }
+  // ===================== My Badge Collection =====================
+  const DAY_KEYS = ["crown-day", "roaring-lion", "spicy-day", "busy-bee", "tortoise-mode", "fresh-start"], SPECIAL_KEYS = ["hydration-hero", "sneaker-superstar", "sleeping-beauty", "octopus-mode", "promise-keeper", "zen-master", "comeback-butterfly", "silent-warrior", "diamond-discipline"];
+  let _bh = null; const bhist = () => { const k = state.me + "|" + todayStr() + "|" + (state.lastSync ? +state.lastSync : 0); if (!_bh || _bh.k !== k) _bh = { k, h: badgeHistory(rec(state.me)) }; return _bh.h; };
+  // Progress towards a badge today (only where it can be measured).
+  function badgeProgress(k) {
+    const r = rec(state.me), t = todayStr(), w = dayWrap(r, t);
+    if (k === "hydration-hero") return [w.glasses, w.waterGoal, "glasses today"];
+    if (k === "sneaker-superstar") { const goal = (state.config && state.config.steps && state.config.steps.goal) || 7500; return [w.steps, goal, "steps today"]; }
+    if (k === "sleeping-beauty") return [w.sleep || 0, (state.config && state.config.sleep && state.config.sleep.target) || 7, "hours last night"];
+    if (k === "octopus-mode") return [Math.max(0, w.earned), w.max, "points today"];
+    if (k === "silent-warrior") return [w.run % 7 || (w.run ? 7 : 0), 7, "days in a row"];
+    if (k === "diamond-discipline") return [w.run % 30 || (w.run ? 30 : 0), 30, "days in a row"];
+    return null;
+  }
+  function viewBadges() {
+    const h = bhist(), got = Object.values(h).filter((x) => x.n).length;
+    const card = (k) => { const x = h[k], on = x.n > 0; return `<button type="button" class="bcard ${on ? "on" : "locked"}" data-badge="${k}">${bImg(k, "b-grid")}${on ? `<span class="bcount">×${x.n}</span>` : `<span class="block">🔒</span>`}<b>${esc(BADGE_ART[k].name)}</b><small>${on ? "First " + fmtDate(x.first, { day: "numeric", month: "short" }) : "Locked"}</small></button>`; };
+    return `<section class="collect"><p class="wrapkicker">Stoic by Choice</p><h2 class="wrapname">My Badge Collection</h2><p class="wrapdate">${got} of 15 collected · Every badge tells a story of a promise kept.</p>
+      <h3>🌟 Special badges</h3><div class="bgrid">${SPECIAL_KEYS.map(card).join("")}</div>
+      <h3>📅 Daily titles</h3><div class="bgrid">${DAY_KEYS.map(card).join("")}</div>
+      <p class="note" style="text-align:center">Badges are never taken away. A hard day cannot undo a promise you kept.</p></section>`;
+  }
+  function badgeDetail(k) {
+    const b = BADGE_ART[k]; if (!b) return; const x = bhist()[k], on = x.n > 0, pr = badgeProgress(k);
+    const m = modal(`<div class="bdetail ${on ? "" : "locked"}">${bImg(k, "b-big")}${on ? "" : `<span class="block big">🔒</span>`}<h2>${esc(b.name)}</h2><p>${esc(b.desc)}</p>
+      <div class="bfacts"><div><b>${on ? fmtDate(x.first, { day: "numeric", month: "short", year: "numeric" }) : "–"}</b><small>First earned</small></div><div><b>${x.n}</b><small>Times earned</small></div><div><b>${on ? fmtDate(x.last, { day: "numeric", month: "short" }) : "–"}</b><small>Last earned</small></div></div>
+      <p class="bhow">🎯 <b>How to earn:</b> ${esc(b.how)}</p>
+      ${pr ? `<div class="wrapbar"><i style="width:${Math.min(100, Math.round((pr[0] / (pr[1] || 1)) * 100))}%"></i></div><p class="note" style="text-align:center;margin-top:4px">${fmt(pr[0], pr[0] % 1 ? 1 : 0)} of ${fmt(pr[1], pr[1] % 1 ? 1 : 0)} ${pr[2]}</p>` : ""}
+      ${on ? `<button type="button" class="btn full" data-bshare>📤 Share this badge</button>` : ""}<button type="button" class="btn ghost full" data-close>Close</button></div>`);
+    $("[data-close]", m).addEventListener("click", closeModal);
+    $("[data-bshare]", m)?.addEventListener("click", () => shareBadge(k));
+  }
+  async function badgeImage(k) {
+    const W = 1080, H = 1350, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d");
+    const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#FFF6E0"); bg.addColorStop(0.5, "#FFFFFF"); bg.addColorStop(1, "#E3F6EC"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const F = (wt, sz) => `${wt} ${sz}px Montserrat, system-ui, sans-serif`, C = (txt, y, font, col) => { g.font = font; g.fillStyle = col; g.textAlign = "center"; g.fillText(txt, W / 2, y); };
+    const first = nameOf(state.me).split(" ")[0];
+    C("STOIC BY CHOICE • BIGGEST LOSER", 90, F(700, 28), LOGO.orange); C(`Congratulations, ${first}!`, 180, F(800, 64), LOGO.navy);
+    const i = await loadImg(ART(k)); if (i) g.drawImage(i, W / 2 - 280, 240, 560, 560);
+    C(`I unlocked the ${BADGE_ART[k].name} badge.`, 900, F(800, 46), LOGO.navy);
+    const words = "Every healthy promise I keep is evidence that I am becoming someone I can rely on.".split(" "); let line = "", y = 980; g.font = "italic " + F(600, 36);
+    for (const wd of words) { const tst = line ? line + " " + wd : wd; if (g.measureText(tst).width > 860) { C(line, y, "italic " + F(600, 36), "#51607E"); line = wd; y += 50; } else line = tst; } C(line, y, "italic " + F(600, 36), "#51607E");
+    C("STOIC BY CHOICE | Every badge tells a story of a promise kept.", 1300, F(700, 24), "#51607E");
+    return await new Promise((res) => cv.toBlob(res, "image/png"));
+  }
+  async function shareBadge(k) { const first = nameOf(state.me).split(" ")[0]; shareOut(`🏅 ${BADGE_ART[k].name}`, `${first} unlocked the ${BADGE_ART[k].name} badge in the Stoic by Choice Biggest Loser Challenge.`, "Every badge tells a story of a promise kept.", await badgeImage(k)); }
+  // Unlock celebration: the first time today's record earns a special badge, once per badge per day (remembered on this phone).
+  function chime() { try { const A = new (window.AudioContext || window.webkitAudioContext)(); [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => { const o = A.createOscillator(), v = A.createGain(); o.type = "triangle"; o.frequency.value = f; v.gain.setValueAtTime(0.0001, A.currentTime + i * 0.12); v.gain.exponentialRampToValueAtTime(0.18, A.currentTime + i * 0.12 + 0.02); v.gain.exponentialRampToValueAtTime(0.0001, A.currentTime + i * 0.12 + 0.5); o.connect(v).connect(A.destination); o.start(A.currentTime + i * 0.12); o.stop(A.currentTime + i * 0.12 + 0.55); }); } catch {} }
+  function checkNewBadges() {
+    if (!state.me || state.pending || state.tab === "admin" || !$("#modal").classList.contains("hidden")) return;
+    const t = todayStr(), w = dayWrap(rec(state.me), t), seen = store.get("sbc_badges_seen", {}), fresh = w.badges.filter((b) => !seen[t + "|" + b[2]]);
+    if (!fresh.length) return;
+    for (const b of w.badges) seen[t + "|" + b[2]] = 1; for (const key of Object.keys(seen)) if (key.slice(0, 10) < addDays(t, -14)) delete seen[key]; store.set("sbc_badges_seen", seen);
+    const k = fresh[0][2], first = nameOf(state.me).split(" ")[0], snd = store.get("sbc_badge_sound", true);
+    const m = modal(`<div class="unlock"><p class="mestep">BADGE UNLOCKED</p>${bImg(k, "b-reveal")}<h2>Congratulations, ${esc(first)}!</h2><p>You have unlocked the <b>${esc(BADGE_ART[k].name)}</b> badge.</p>
+      <p class="mequote">Every healthy promise you keep is evidence that you are becoming someone you can rely on.</p>${fresh.length > 1 ? `<p class="note">Also today: ${fresh.slice(1).map((b) => esc(b[1])).join(", ")}</p>` : ""}
+      <button type="button" class="btn full" data-ushare>📤 Share on WhatsApp</button><div class="row"><button type="button" class="btn ghost full" data-ugo>🏅 Collection</button><button type="button" class="btn ghost full" data-uclose>Close</button></div>
+      <label class="soundrow"><input type="checkbox" data-usound ${snd ? "checked" : ""}> 🔊 Celebration sound</label></div>`);
+    confetti(); setTimeout(confetti, 700); if (snd) chime();
+    $("[data-ushare]", m).addEventListener("click", () => shareBadge(k));
+    $("[data-ugo]", m).addEventListener("click", () => { closeModal(); go("badges"); });
+    $("[data-uclose]", m).addEventListener("click", closeModal);
+    $("[data-usound]", m).addEventListener("change", (e) => store.set("sbc_badge_sound", e.target.checked));
+  }
+  // ===================== v72 The Self-Mastery Experience =====================
+  const ME_KINDS = [["stress", "😣", "I am eating because I am stressed."], ["motivation", "🪫", "I am struggling with motivation."], ["giveup", "🏳️", "I feel like giving up."], ["compare", "👀", "I am comparing myself to others."],
+    ["disappointed", "😞", "I am disappointed in myself."], ["habit", "🔁", "I am struggling with an unhealthy habit."], ["think", "🤔", "I need a moment to think."], ["other", "💬", "Something else."]];
+  const ME_FEEL = ["😣 Stressed", "😩 Tired", "😐 Bored", "😔 Sad", "😠 Angry", "😟 Anxious", "🥺 Lonely", "🍽️ Hungry", "🤷🏾 Not sure"];
+  const ME_CONTROL = ["My next bite", "My next 10 minutes", "A glass of water", "A short walk", "Calling someone", "My words to myself", "Going to bed on time", "My next meal"];
+  const ME_CHOICE = ["Wait 10 minutes", "Drink water first", "Eat a balanced plate", "Walk it off", "Rest instead", "Write it down", "Talk to someone", "Keep my promise"];
+  // Stoic reflections, in our own words, after Epictetus, Marcus Aurelius and Seneca.
+  const ME_STOIC = {
+    stress: "Epictetus: we are troubled less by events than by our view of them. Food will not fix the feeling. You can.",
+    motivation: "Marcus Aurelius: at dawn, when you do not want to rise, remember you were made for work worth doing. Start small.",
+    giveup: "Seneca: it is not because things are hard that we dare not; it is because we dare not that they are hard. One more day.",
+    compare: "Epictetus: keep your eyes on what is yours. Their journey is not your scoreboard.",
+    disappointed: "Marcus Aurelius: when you slip, return quickly. The return is the practice.",
+    habit: "Epictetus: every habit grows by its own actions. Feed the one you want. Starve the other, once, now.",
+    think: "Marcus Aurelius: you have power over your mind, not outside events. Breathe. Then choose.",
+    other: "Seneca: while we wait to live, life passes. Choose the next right thing.",
+  };
+  const LETTER_PROMPTS = ["Why did I begin this journey?", "What am I tired of repeating?", "What habits am I ready to change?", "What kind of person do I want to become?", "What do I hope my future self will thank me for?"];
+  const LETTER_WHEN = [["7", "7 days"], ["30", "30 days"], ["60", "60 days"], ["90", "90 days"], ["182", "6 months"], ["365", "1 year"], ["custom", "A custom date"]];
+  const NSV_LIST = ["⚡ I have more energy.", "😴 I sleep better.", "👖 My clothes fit differently.", "🚶🏾 I can walk further.", "💪🏾 I feel stronger.", "😎 I am more confident.", "🧘🏾 I am managing stress better.", "🪞 I kept a promise to myself.", "🥗 I have a healthier relationship with food."];
+  const MS = () => mastery().features;
+  function meFab() { const b = $("#meFab"); if (!b) return; b.hidden = !(state.me && !state.pending && MS().me !== false); }
+  function viewSelf() {
+    const r = rec(state.me), F = MS(), b = F.bank ? bank(r) : null, ps = F.passport ? passport(r) : null, sealed = (r.letters || []).filter((x) => x.openOn > todayStr()).length, ready = (r.letters || []).filter((x) => x.openOn <= todayStr()).length;
+    const tiles = [
+      ["hall", "🏛️", "Hall of Champions", "This week's champions", "#3AA0D9"],
+      ["badges", "🏅", "My Badge Collection", `${Object.values(bhist()).filter((x) => x.n).length} of 15 collected`, "#D81E6A"],
+      F.bank && ["bank", "🏦", "Discipline Bank", `${b.level.emoji} ${fmt(b.total)} coins`, "#F9B233"],
+      F.pillars && ["pillars", "🧭", "Five Pillars", "My wellness compass", "#8DBE2D"],
+      F.passport && ["passport", "🛂", "My Passport", `${ps.stamps.filter((s) => s.on).length}/6 stamps`, "#3AA0D9"],
+      F.letters && ["letters", "✉️", "Dear Future Me", ready ? `📬 ${ready} ready` : `${sealed} sealed`, "#F36F2A"],
+      F.nsv && ["nsv", "🌟", "Victory Wall", "Wins beyond the scale", "#D81E6A"],
+      F.weekly && ["week", "📅", "My Week", "in a Nutshell", "#2BB3C0"],
+      F.monthly && ["month", "🌱", "My Month", "The Person I Am Becoming", "#8DBE2D"],
+      F.me && ["moments", "🪞", "My Moments", `${(r.moments || []).length} saved`, "#F36F2A"],
+    ].filter(Boolean);
+    return `${F.me ? `<section class="mecard"><div class="mehead"><span class="mebadge">ME</span><div><h2>My moment of choice</h2><p>What are you struggling with right now?</p></div></div>
+      <div class="mechips">${ME_KINDS.map(([k, i, l]) => `<button type="button" data-mekind="${k}">${i} ${esc(l)}</button>`).join("")}</div></section>` : ""}
+      <div class="megrid">${tiles.map(([k, i, t, s, c]) => `<button type="button" class="metile" style="--c:${c}" data-go="${k}"><span>${i}</span><b>${t}</b><small>${esc(s)}</small></button>`).join("")}</div>
+      <p class="mephilo">We are not simply losing weight. We are learning to govern ourselves. The greatest victory is becoming someone we can trust.</p>`;
+  }
+  // The ME flow: what is hard → feel → control → proud choice → optional 60 s breathing → a Stoic thought → "The next choice is yours."
+  function meFlow(kind) {
+    const pick = { kind }, label = (ME_KINDS.find((x) => x[0] === kind) || [])[2] || "";
+    const chips = (list, key) => `<div class="mechips">${list.map((x) => `<button type="button" data-mepick="${key}" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div>`;
+    const steps = [
+      () => `<p class="mestep">1 of 3</p><h2>What am I feeling?</h2><p class="note">${esc(label)}</p>${chips(ME_FEEL, "feel")}`,
+      () => `<p class="mestep">2 of 3</p><h2>What is within my control?</h2>${chips(ME_CONTROL, "control")}`,
+      () => `<p class="mestep">3 of 3</p><h2>What choice will I be proud of tomorrow?</h2>${chips(ME_CHOICE, "choice")}`,
+      () => `<h2>🌬️ Breathe for 60 seconds?</h2><p class="note">Optional. In for 4, out for 6.</p><div class="breath"><i></i><b id="brT">60</b></div><div class="row"><button type="button" class="btn full" data-mebreath>Start</button><button type="button" class="btn ghost full" data-meskip>Skip</button></div>`,
+      () => `<h2>🏛️ A Stoic thought</h2><p class="mequote">${esc(ME_STOIC[kind])}</p><p class="mesum">Feeling: <b>${esc(pick.feel)}</b><br>In my control: <b>${esc(pick.control)}</b><br>My choice: <b>${esc(pick.choice)}</b></p>
+        <label>Anything else? (private, optional)<input id="meNote" maxlength="300"></label><button type="button" class="btn full" data-mesave>Save privately</button>`,
+      () => `<div class="medone"><span class="mebadge big">ME</span><h2>The next choice is yours.</h2><button type="button" class="btn full" data-meclose>Done</button></div>`,
+    ];
+    let i = 0, timer = null;
+    const show = () => { const m = modal(steps[i]()); bindStep(m); };
+    const bindStep = (m) => {
+      $$("[data-mepick]", m).forEach((b) => b.addEventListener("click", () => { pick[b.dataset.mepick] = b.dataset.v; i++; show(); }));
+      $("[data-meskip]", m)?.addEventListener("click", () => { clearInterval(timer); i++; show(); });
+      $("[data-mebreath]", m)?.addEventListener("click", (e) => { e.target.disabled = true; pick.breath = true; const c = $(".breath", m); c.classList.add("go"); let s = 60; timer = setInterval(() => { s--; const t = $("#brT", m); if (t) t.textContent = s; if (s <= 0) { clearInterval(timer); i++; show(); } }, 1000); });
+      $("[data-mesave]", m)?.addEventListener("click", async (e) => { e.target.disabled = true; if (await addEntry("moments", { id: uid(), date: todayStr(), ...pick, note: $("#meNote", m).value }, "🪞 Saved privately. +3 coins")) { i++; show(); } else e.target.disabled = false; });
+      $("[data-meclose]", m)?.addEventListener("click", () => { closeModal(); render(); });
+    };
+    show();
+  }
+  function viewMoments() {
+    const r = rec(state.me), list = [...(r.moments || [])].reverse();
+    return `<section class="card"><h2>🪞 My moments</h2><p class="note" style="margin-top:0">Private. Only you can see these.</p>
+      ${list.length ? list.map((x) => `<details class="fold"><summary>${fmtDate(x.date, { day: "numeric", month: "short" })} · ${(ME_KINDS.find((k) => k[0] === x.kind) || [])[1] || "💬"} ${esc(((ME_KINDS.find((k) => k[0] === x.kind) || [])[2] || "").replace(/\.$/, ""))}</summary>
+        <p>Feeling: <b>${esc(x.feel || "–")}</b><br>In my control: <b>${esc(x.control || "–")}</b><br>My choice: <b>${esc(x.choice || "–")}</b>${x.breath ? "<br>🌬️ Breathed 60 s" : ""}${x.note ? `<br><i>${esc(x.note)}</i>` : ""}</p></details>`).join("") : `<p>None yet. Press <b>ME</b> when it gets hard.</p>`}</section>`;
+  }
+  function viewBank() {
+    const r = rec(state.me), b = bank(r), L = mastery().levels, lv = b.level, to = lv.next ? Math.round(((b.total - lv.from) / (lv.next - lv.from)) * 100) : 100;
+    return `<section class="bankcard"><p class="wrapkicker">Discipline Bank</p><div class="bankcoin">🪙</div><h2>${fmt(b.total)} coins</h2><p class="banklv">${lv.emoji} ${lv.name}</p>
+      <div class="wrapbar"><i style="width:${to}%"></i></div><p class="wrappct">${lv.next ? `${fmt(lv.next - b.total)} to ${COIN_LEVELS[lv.i + 1][0]} ${lv.nextName}` : "Top level reached"}</p>
+      <div class="wraptiles two"><div style="--c:#F9B233"><b>${fmt(b.week)}</b><small>This week</small></div><div style="--c:#8DBE2D"><b>${fmt(b.total)}</b><small>Lifetime</small></div></div>
+      <p class="wrapquote">Every promise you keep is a deposit into the person you are becoming.</p></section>
+      <details class="fold"><summary>🏅 Levels and milestones</summary><ul class="wraplist">${COIN_LEVELS.map(([i, n], k) => { const got = b.reached.find((x) => x.i === k); return `<li><span class="grow">${i} ${n}</span><b>${fmt(L[k])}+</b>${k === 0 || got ? ` ✅${got ? " " + fmtDate(got.d, { day: "numeric", month: "short" }) : ""}` : ""}</li>`; }).join("")}</ul></details>
+      <details class="fold"><summary>🧾 How to earn</summary><p class="note">💧 Water goal 5 · 🏃🏾 Planned movement 5 · 😴 Sleep goal 5 · 📝 Evening reflection 5 · 🎯 Daily challenge 5 · 🦋 Back after a hard day 10 · 🧭 ME moment 3 · ✉️ Letter 5 · 🏅 Victory 3. Coins are never taken away. More exercise, less food or longer fasts earn nothing extra.</p></details>
+      <details class="fold" open><summary>📜 Deposits</summary><ul class="wraplist">${b.tx.slice(0, 40).map((x) => `<li><span>${fmtDate(x.d, { day: "numeric", month: "short" })}</span><span class="grow">${x.icon} ${esc(x.why)}</span><b>+${x.n}</b></li>`).join("") || `<li class="muted">No deposits yet.</li>`}</ul></details>`;
+  }
+  function viewPassport() {
+    const p = passport(rec(state.me));
+    return `<section class="passcard"><p class="wrapkicker">Stoic Wellness Passport</p><h2>${esc(nameOf(state.me))}</h2><p class="wrapdate">${p.days} day${p.days === 1 ? "" : "s"} checked in</p>
+      <div class="stamps">${p.stamps.map((s, k) => `<div class="stamp ${s.on ? "on" : ""}" style="--c:${["#8DBE2D", "#F36F2A", "#3AA0D9", "#D81E6A", "#F9B233", "#14285A"][k]}"><span>${s.icon}</span><b>${s.name}</b><small>${s.on ? fmtDate(s.on, { day: "numeric", month: "short", year: "numeric" }) : s.how}</small></div>`).join("")}</div>
+      ${(() => { const h = bhist(), got = [...SPECIAL_KEYS, ...DAY_KEYS].filter((k) => h[k].n); return got.length ? `<h3 style="margin:14px 0 6px">🏅 Badges collected</h3><div class="badgerow">${got.map((k) => `<button type="button" class="badgepick" data-badge="${k}">${bImg(k, "b-chip")}<small>×${h[k].n}</small></button>`).join("")}</div>` : ""; })()}
+      <p class="wrapquote">Stamps are yours forever. A hard week never takes one away.</p></section>`;
+  }
+  function viewLetters() {
+    const r = rec(state.me), t = todayStr(), list = [...(r.letters || [])].sort((a, b) => (a.openOn < b.openOn ? -1 : 1));
+    const env = (x) => { const open = x.openOn <= t, n = diffDays(t, x.openOn); return `<div class="envelope ${open ? "ready" : ""}"><span>${open ? "📬" : "✉️"}</span><div class="grow"><b>${open ? "Ready to open" : `Opens in ${n} day${n === 1 ? "" : "s"}`}</b><small>Written ${fmtDate(x.date, { day: "numeric", month: "short" })} · ${fmtDate(x.openOn, { day: "numeric", month: "short", year: "numeric" })}</small></div>${open ? `<button type="button" class="btn small" data-letteropen="${x.id}">Open</button>` : "🔒"}</div>`; };
+    return `<section class="card"><h2>✉️ Dear Future Me</h2><p class="note" style="margin-top:0">Private. Sealed until the day you choose.</p>
+      <form class="form" id="letterForm"><label>A prompt (optional)<select id="lPrompt"><option value="">No prompt</option>${LETTER_PROMPTS.map((p) => `<option>${esc(p)}</option>`).join("")}</select></label>
+        <label>Dear future me…<textarea id="lText" rows="6" maxlength="4000" required></textarea></label>
+        <label>Open in<select id="lWhen">${LETTER_WHEN.map(([v, l]) => `<option value="${v}" ${v === "30" ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label id="lCustomL" class="hidden">Date<input type="date" id="lCustom" min="${addDays(t, 1)}"></label>
+        <button class="btn full">✉️ Seal my letter</button></form></section>
+      ${list.length ? `<section class="card"><h2>📮 My envelopes</h2>${list.map(env).join("")}</section>` : ""}`;
+  }
+  function viewNsv() {
+    const r = rec(state.me), mine = [...(r.victories || [])].reverse(), wall = state.nsvWall || [];
+    return `<section class="card"><h2>🏅 Non-Scale Victory Wall</h2><p class="note" style="margin-top:0">Wins that have nothing to do with the scale.</p>
+      <div class="mechips">${NSV_LIST.map((x) => `<button type="button" data-nsv="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+      <form class="form" id="nsvForm"><label>Or write your own<input id="nsvText" maxlength="140" placeholder="e.g. I climbed the stairs without stopping"></label>
+        <label class="wraphide"><input type="checkbox" id="nsvShare"> Share with the group</label><button class="btn full">🏅 Add my victory</button></form></section>
+      ${wall.length ? `<section class="card"><h2>🌍 The group's victories</h2><ul class="wraplist">${wall.map((x) => `<li><span class="grow"><b>${esc(nameOf(x.who).split(" ")[0])}</b> · ${esc(x.text)}</span><small>${fmtDate(x.date, { day: "numeric", month: "short" })}</small></li>`).join("")}</ul></section>` : ""}
+      ${mine.length ? `<details class="fold"><summary>🗂️ My victories (${mine.length})</summary><ul class="wraplist">${mine.map((x) => `<li><span class="grow">${esc(x.text)}</span><small>${x.share ? "🌍" : "🔒"} ${fmtDate(x.date, { day: "numeric", month: "short" })}</small></li>`).join("")}</ul></details>` : ""}`;
+  }
+  function viewPillars() {
+    const r = rec(state.me), t = todayStr(), from = addDays(t, -6), ps = pillars(r, from, t), sel = state.pillar || "nourish", p = ps.find((x) => x.k === sel);
+    const pos = [[180, 62], [306, 150], [258, 292], [102, 292], [54, 150]];
+    const svg = `<svg viewBox="0 0 360 360" class="compass" role="img" aria-label="Five Pillars of Stoic Wellness">
+      ${ps.map((x, i) => `<line x1="180" y1="180" x2="${pos[i][0]}" y2="${pos[i][1]}" stroke="${x.color}" stroke-width="3" stroke-dasharray="6 6"/>`).join("")}
+      <circle cx="180" cy="180" r="62" fill="#14285A"/><text x="180" y="174" text-anchor="middle" fill="#fff" font-weight="800" font-size="17">SELF</text><text x="180" y="196" text-anchor="middle" fill="#fff" font-weight="800" font-size="17">MASTERY</text>
+      ${ps.map((x, i) => `<g data-pillar="${x.k}" style="cursor:pointer"><circle cx="${pos[i][0]}" cy="${pos[i][1]}" r="${x.k === sel ? 52 : 47}" fill="#fff" stroke="${x.color}" stroke-width="${x.k === sel ? 6 : 4}"/>
+        <text x="${pos[i][0]}" y="${pos[i][1] - 12}" text-anchor="middle" font-size="18">${x.icon}</text><text x="${pos[i][0]}" y="${pos[i][1] + 8}" text-anchor="middle" font-weight="800" font-size="13" fill="#14285A">${x.name.toUpperCase()}</text>
+        <text x="${pos[i][0]}" y="${pos[i][1] + 26}" text-anchor="middle" font-size="12" fill="${x.color}" font-weight="700">${x.pct === null ? "–" : x.pct + "%"}</text></g>`).join("")}</svg>`;
+    const recent = {
+      nourish: () => r.foods.filter((f) => f.date >= from).slice(-5).reverse().map((f) => `${fmtDate(f.date, { day: "numeric", month: "short" })} · ${esc(f.name)}`),
+      move: () => r.exercises.filter((e) => e.date >= from).slice(-5).reverse().map((e) => `${fmtDate(e.date, { day: "numeric", month: "short" })} · ${esc(e.name || e.activity || "Exercise")} ${e.minutes ? e.minutes + " min" : ""}`),
+      rest: () => (r.sleep || []).filter((s) => s.date >= from).slice(-5).reverse().map((s) => `${fmtDate(s.date, { day: "numeric", month: "short" })} · ${fmt(s.hours, 1)} h`),
+      reflect: () => [...(r.reflections || []).filter((x) => x.date >= from).map((x) => `${fmtDate(x.date, { day: "numeric", month: "short" })} · 📝 Journal`), ...(r.moments || []).filter((x) => x.date >= from).map((x) => `${fmtDate(x.date, { day: "numeric", month: "short" })} · 🪞 ME moment`)].slice(-5),
+      choose: () => [...(r.urges || []).filter((x) => x.date >= from && x.won).map((x) => `${fmtDate(x.date, { day: "numeric", month: "short" })} · 🧠 Beat a craving`), ...(r.tasks || []).filter((x) => x.date >= from).map((x) => `${fmtDate(x.date, { day: "numeric", month: "short" })} · 🎯 Daily challenge`)].slice(-5),
+    }[sel]();
+    const NEXT = { nourish: ["Log your next meal", "log"], move: ["Log a walk", "log"], rest: ["Log last night's sleep", "log"], reflect: ["Write to future me", "letters"], choose: ["Press ME", "self"] };
+    return `<section class="card"><h2>🧭 The Five Pillars</h2><p class="note" style="margin-top:0">Last 7 days. Tap a pillar.</p>${svg}</section>
+      <section class="card pillarcard" style="--c:${p.color}"><h2>${p.icon} ${p.name}</h2><p class="note" style="margin-top:0">${p.motto}</p>
+        <p class="pillarpct">${p.pct === null ? "Not yet recorded" : `${p.pct}% <small>· goal met on ${p.hit} of ${p.days} days</small>`}</p>
+        <ul class="wraplist">${recent.length ? recent.map((x) => `<li>${x}</li>`).join("") : `<li class="muted">Not yet recorded.</li>`}</ul>
+        <button type="button" class="btn full" style="margin-top:10px" data-go="${NEXT[sel][1]}">${NEXT[sel][0]}</button></section>`;
+  }
+  const lastSunday = (t) => addDays(t, -new Date(t + "T12:00:00Z").getUTCDay());
+  function viewWeek() {
+    const r = rec(state.me), t = todayStr(), sun = state.weekEnd && state.weekEnd <= addDays(lastSunday(t), 7) ? state.weekEnd : (new Date(t + "T12:00:00Z").getUTCDay() === 0 ? t : addDays(lastSunday(t), 7));
+    const w = weekWrap(r, sun), first = nameOf(state.me).split(" ")[0], H = store.get("sbc_week_hide", { weight: true, sleep: false, water: false });
+    const tiles = [["📆", `${w.part}/7`, "Days in", "#8DBE2D"], ["👟", fmt(w.steps), "Steps", "#3AA0D9"], ["🏃🏾", `${w.minutes} min`, "Exercise", "#F36F2A"], ["😴", H.sleep ? "•••" : w.sleep === null ? "–" : `${fmt(w.sleep, 1)} h`, "Avg sleep", "#D81E6A"], ["💧", H.water ? "•••" : w.litres === null ? "–" : `${fmt(w.litres, 1)} L`, "Avg water", "#2BB3C0"], ["🪙", String(w.coins), "Coins", "#F9B233"]];
+    return `<div class="row between wrapnav"><button type="button" class="btn ghost small" data-weekend="${addDays(sun, -7)}">‹ Week before</button><button type="button" class="btn ghost small" data-weekend="${addDays(sun, 7)}" ${sun >= t ? "disabled" : ""}>Next ›</button></div>
+    <section class="wrapcard"><p class="wrapkicker">Stoic by Choice • Biggest Loser</p><h2 class="wrapname">${esc(first)}'s Week in a Nutshell</h2>
+      <p class="wrapdate">${fmtDate(w.from, { day: "numeric", month: "short" })} to ${fmtDate(w.to, { day: "numeric", month: "short", year: "numeric" })}</p>
+      <div class="wraphero"><span>${w.emoji}</span><h2>${esc(w.title)}</h2><p>${esc(w.line)}</p></div>
+      <div class="weekstrip">${w.days.map((x, i) => `<div><small>${["M", "T", "W", "T", "F", "S", "S"][i]}</small><span>${x && x.art ? bImg(x.art, "b-mini") : "·"}</span></div>`).join("")}</div>
+      <div class="wrapbar"><i style="width:${w.avg}%"></i></div><p class="wrappct">${w.avg}% of daily goals${w.prev ? ` · last week ${w.prev}%` : ""}</p>
+      <div class="wraptiles">${tiles.map(([i, v, l, c]) => `<div style="--c:${c}"><span>${i}</span><b>${v}</b><small>${l}</small></div>`).join("")}</div>
+      <div class="wrapbadges"><b>💪🏾 Strongest pillar</b><div><span>${w.strong ? `${w.strong.icon} ${w.strong.name} · ${w.strong.pct}%` : "Not yet recorded"}</span></div>
+        <b style="display:block;margin-top:8px">🌱 Grow next</b><div><span>${w.weak ? `${w.weak.icon} ${w.weak.name}` : "Reflect"}</span></div></div>
+      ${w.badges.length ? `<div class="wrapbadges"><b>🏆 Badges this week</b><div class="badgerow">${w.badges.map(([, n, k]) => `<button type="button" class="badgepick" data-badge="${k}">${bImg(k, "b-chip")}<small>${esc(n)}</small></button>`).join("")}</div></div>` : ""}
+      <p class="wrapmini">🎯 Promises kept: <b>${w.kept}</b>${w.victories.length ? ` · 🏅 Victories: <b>${w.victories.length}</b>` : ""}${!H.weight && w.weight ? ` · ⚖️ ${fmt(w.weight.from, 1)} → ${fmt(w.weight.to, 1)} kg` : ""}</p>
+      <div class="nextchal"><b>🎯 Next week's challenge</b><p>${esc(w.next)}</p></div>
+      <p class="wrapfoot">STOIC BY CHOICE | Self-mastery is the real victory.</p></section>
+    <div class="hiderow"><b>🔒 Hide when sharing:</b>${[["weight", "Weight"], ["sleep", "Sleep"], ["water", "Water"]].map(([k, l]) => `<label class="wraphide"><input type="checkbox" data-weekhide="${k}" ${H[k] ? "checked" : ""}> ${l}</label>`).join("")}</div>
+    <button type="button" class="btn full" data-weekshare>📤 Share my week</button>
+    ${w.victories.length ? `<details class="fold"><summary>🏅 My victories this week</summary><ul class="wraplist">${w.victories.map((x) => `<li>${esc(x.text)}</li>`).join("")}</ul></details>` : ""}`;
+  }
+  async function weekImage(w, first, H) {
+    const Wd = 1080, Ht = 1350, cv = document.createElement("canvas"); cv.width = Wd; cv.height = Ht; const g = cv.getContext("2d");
+    const bg = g.createLinearGradient(0, 0, Wd, Ht); bg.addColorStop(0, "#E3F6EC"); bg.addColorStop(0.5, "#FFFFFF"); bg.addColorStop(1, "#E1F1FA"); g.fillStyle = bg; g.fillRect(0, 0, Wd, Ht);
+    const F = (wt, sz) => `${wt} ${sz}px Montserrat, system-ui, sans-serif`, C = (txt, y, font, col) => { g.font = font; g.fillStyle = col; g.textAlign = "center"; g.fillText(txt, Wd / 2, y); };
+    C("STOIC BY CHOICE • BIGGEST LOSER", 80, F(700, 26), LOGO.orange); C(`${first}'s Week in a Nutshell`, 150, F(800, 54), LOGO.navy);
+    C(`${fmtDate(w.from, { day: "numeric", month: "short" })} to ${fmtDate(w.to, { day: "numeric", month: "short", year: "numeric" })}`, 200, F(500, 30), "#51607E");
+    C(w.emoji, 320, F(400, 110), LOGO.navy); const tg = g.createLinearGradient(240, 0, 840, 0); tg.addColorStop(0, LOGO.orange); tg.addColorStop(1, LOGO.pink); C(w.title, 420, F(800, 76), tg); C(w.line, 474, F(500, 34), LOGO.navy);
+    w.days.forEach((x, i) => { g.textAlign = "center"; g.font = F(600, 24); g.fillStyle = "#51607E"; g.fillText(["M", "T", "W", "T", "F", "S", "S"][i], 210 + i * 110, 530); });
+    for (let i = 0; i < 7; i++) { const x = w.days[i]; if (x && x.art) { const di = await loadImg(ART(x.art)); if (di) g.drawImage(di, 210 + i * 110 - 42, 544, 84, 84); } else { g.font = F(400, 40); g.fillStyle = "#51607E"; g.fillText("·", 210 + i * 110, 596); } }
+    const bx = 140, bw = 800, by = 630; g.fillStyle = "#DDE6EE"; g.beginPath(); g.roundRect(bx, by, bw, 20, 10); g.fill(); const rb = g.createLinearGradient(bx, 0, bx + bw, 0); [LOGO.orange, LOGO.yellow, LOGO.green, LOGO.blue, LOGO.pink].forEach((c, i) => rb.addColorStop(i / 4, c)); g.fillStyle = rb; g.beginPath(); g.roundRect(bx, by, Math.max(20, (bw * w.avg) / 100), 20, 10); g.fill();
+    C(`${w.avg}% of daily goals`, 696, F(700, 30), "#B7791F");
+    const tiles = [["📆", `${w.part}/7`, "Days in", LOGO.green], ["👟", fmt(w.steps), "Steps", LOGO.blue], ["🏃🏾", `${w.minutes} min`, "Exercise", LOGO.orange], ["😴", H.sleep || w.sleep === null ? "–" : `${fmt(w.sleep, 1)} h`, "Avg sleep", LOGO.pink], ["💧", H.water || w.litres === null ? "–" : `${fmt(w.litres, 1)} L`, "Avg water", "#2BB3C0"], ["🪙", String(w.coins), "Coins", LOGO.yellow]];
+    tiles.forEach(([i, v, l, c], k) => { const x = 90 + (k % 3) * 310, y = 730 + Math.floor(k / 3) * 220; g.fillStyle = "#fff"; g.beginPath(); g.roundRect(x, y, 280, 195, 26); g.fill(); g.fillStyle = c; g.beginPath(); g.roundRect(x, y, 280, 12, [26, 26, 0, 0]); g.fill(); g.textAlign = "center"; g.font = F(400, 48); g.fillStyle = LOGO.navy; g.fillText(i, x + 140, y + 74); g.font = F(800, 46); g.fillText(v, x + 140, y + 135); g.font = F(500, 26); g.fillStyle = "#51607E"; g.fillText(l, x + 140, y + 174); });
+    C(w.strong ? `💪🏾 Strongest pillar: ${w.strong.name}` : "Every day counts.", 1215, F(700, 32), LOGO.navy);
+    C("We are learning to govern ourselves.", 1268, "italic " + F(600, 30), LOGO.navy); C("STOIC BY CHOICE | Self-mastery is the real victory.", 1320, F(700, 22), "#51607E");
+    return await new Promise((res) => cv.toBlob(res, "image/png"));
+  }
+  function viewMonth() {
+    const r = rec(state.me), t = todayStr(), ym = state.monthKey && state.monthKey <= t.slice(0, 7) ? state.monthKey : t.slice(0, 7), m = monthWrap(r, ym), first = nameOf(state.me).split(" ")[0], rf = m.refl || {};
+    const prevKey = addDays(ym + "-01", -1).slice(0, 7), nextKey = addDays(ym + "-01", 32).slice(0, 7);
+    const Q = [["a1", "What have I learnt about myself?"], ["a2", "Which promises have I kept?"], ["a3", "What am I most proud of?"], ["a4", "What will I carry into the next month?"]];
+    return `<div class="row between wrapnav"><button type="button" class="btn ghost small" data-monthkey="${prevKey}">‹ Month before</button><button type="button" class="btn ghost small" data-monthkey="${nextKey}" ${nextKey > t.slice(0, 7) ? "disabled" : ""}>Next ›</button></div>
+    <section class="wrapcard"><p class="wrapkicker">Stoic by Choice • ${fmtDate(m.from, { month: "long", year: "numeric" })}</p><h2 class="wrapname">The Person I Am Becoming</h2><p class="wrapdate">${esc(first)}'s Month in a Nutshell</p>
+      <div class="wraptiles"><div style="--c:#8DBE2D"><span>📆</span><b>${m.part}/${m.days}</b><small>Days in</small></div><div style="--c:#F9B233"><span>🪙</span><b>${m.coins}</b><small>Coins</small></div><div style="--c:#D81E6A"><span>🏆</span><b>${m.badges.length}</b><small>Badge kinds</small></div></div>
+      <h3 style="margin:16px 0 6px">🧭 The Five Pillars</h3>
+      <div class="pillarrows">${m.pillars.map((p) => `<div><span>${p.icon} ${p.name}</span><div class="pbar"><i style="width:${p.pct || 0}%;background:${p.color}"></i></div><b>${p.pct === null ? "Not yet recorded" : p.pct + "%"}${p.pct !== null && p.prev !== null ? ` <small>${p.pct >= p.prev ? "▲" : "▼"} ${Math.abs(p.pct - p.prev)}</small>` : ""}</b></div>`).join("")}</div>
+      ${m.badges.length ? `<div class="wrapbadges"><b>🏆 Badges earned</b><div class="badgerow">${m.badges.map((k) => `<button type="button" class="badgepick" data-badge="${k}">${bImg(k, "b-chip")}<small>${esc(BADGE_ART[k].name)}</small></button>`).join("")}</div></div>` : ""}
+      ${m.stamps.length ? `<div class="wrapbadges"><b>🛂 New passport stamps</b><div>${m.stamps.map((s) => `<span>${s.icon} ${s.name}</span>`).join("")}</div></div>` : ""}
+      <p class="wrapfoot" style="margin-top:12px">STOIC BY CHOICE | Self-mastery is the real victory.</p></section>
+    <section class="card"><h2>📝 My monthly reflection</h2><p class="note" style="margin-top:0">Private.</p><form class="form" id="mreflForm">${Q.map(([k, q]) => `<label>${q}<textarea id="mr_${k}" rows="2" maxlength="600">${esc(rf[k] || "")}</textarea></label>`).join("")}<button class="btn full">Save reflection</button></form></section>`;
+  }
   function festiveCard(r) {
     const t = todayStr(), start = addDays(FEST.from, -3); if (t < start || t > FEST.to) return "";
     const n = diffDays(FEST.from, t), kid = isMinor(r), fd = festDrop(r), fasting = fd && (fd.todayH > 0 || activeFast(r));
@@ -1813,7 +2158,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
       <p class="note" style="margin:6px 0 0">🛡️ ${fd && fd.faster ? "Full meals in your window." : "Never skip meals."} Dizzy or faint? Stop and eat${kid ? ", tell a parent" : ""}.</p>
       <p class="note" style="margin:6px 0 0">${fasting ? "Daily: check in · water · log meals · gentle walk." : "Daily: check in · 8 glasses · log meals · move 30 min."}</p>
       <details class="fold"><summary>📅 All days</summary>${FEST.days.map((_, i) => `<div class="festday${i === n ? " now" : ""}">${day(i, true)}</div>`).join("")}</details></details>`;
-    const head = (title) => `<div class="row between"><h2>🎄 ${title}</h2><span>${goal}</span></div><p class="festprize">🏆 <b>R1 000</b>: lose 3 kg or more. Biggest % wins. No 3 kg, no winner.</p><p class="festprize" style="color:inherit">⚖️ Weigh ins: <b>Sun 20 Dec</b> start · <b>Sat 9 Jan</b> final.</p>`;
+    const head = (title) => `<div class="row between"><h2>🎄 ${title}</h2><span>${goal}</span></div><p class="festprize">🏆 <b>R1 000</b>: lose 3 kg or more. Most kg lost wins. No 3 kg, no winner.</p><p class="festprize" style="color:inherit">⚖️ Weigh ins: <b>Sun 20 Dec</b> start · <b>Sat 9 Jan</b> final.</p>`;
     if (n < 0) return `<section class="card festive">${head("Drop 3 kg")}${prog}<p style="margin:6px 0 0">Starts Tue 22 Dec.</p>${more}</section>`;
     return `<section class="card festive">${head(`Drop 3 kg · Day ${n + 1}/${FEST.days.length}`)}${prog}${warn}${fastNote}<div style="margin-top:8px">${day(n)}</div>${more}</section>`;
   }
@@ -2082,7 +2427,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
     return `<div class="dots">${score(id).days14.map((x) => `<span class="dot ${x.c === "today" ? "" : x.c}" title="${shortDate(x.d)}: ${labels[x.c]}"></span>`).join("")}</div>`;
   }
 
-  function viewBoard() { return `<button type="button" class="btn ghost full" data-go="review" style="margin-bottom:8px">🎉 Weekly winners and my weeks ›</button><button type="button" class="btn full mindbtn" data-go="mind">🧠 Master your mind · ${(state.victories || {}).week || 0} craving${((state.victories || {}).week || 0) === 1 ? "" : "s"} beaten this week ›</button>` + viewBoardInner() + cheerCard(); }
+  function viewBoard() { return `<button type="button" class="festbtn collectbtn" data-go="hall"><span>🏛️</span><span class="grow"><b>Hall of Champions</b><small>This week's habit champions</small></span><span>›</span></button><button type="button" class="btn ghost full" data-go="review" style="margin-bottom:8px">🎉 Weekly winners and my weeks ›</button><button type="button" class="btn full mindbtn" data-go="mind">🧠 Master your mind · ${(state.victories || {}).week || 0} craving${((state.victories || {}).week || 0) === 1 ? "" : "s"} beaten this week ›</button>` + viewBoardInner() + cheerCard(); }
   function viewBoardInner() {
     if (isSealed() && state.boardMode === "overall") state.boardMode = "week";
     const s = settings(), cd = challengeDay(), mode = state.boardMode, list = ranking(mode), overall = ranking("overall");
@@ -2176,7 +2521,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
       <details class="fold" style="margin-top:10px"><summary>📏 Heights for BMI</summary>
         <form class="form" id="heightForm"><div class="grid2">${MEMBERS.map((m) => `<label>${esc(nameOf(m.id))} (cm)<input type="text" inputmode="numeric" data-int data-hcm="${m.id}" value="${rec(m.id).profile.heightCm || ""}" placeholder="e.g. 165"></label>`).join("")}</div>
           <button class="btn full">Save heights</button><p class="note">Participants can also enter their own height in My profile.</p></form></details>
-      ${(() => { if (todayStr() < "2026-12-19" || todayStr() > "2027-01-16") return ""; const rows = MEMBERS.map((mm) => [mm.id, festDrop(rec(mm.id))]).filter(([, x]) => x).sort((a, b) => b[1].fast - a[1].fast || b[1].lost - a[1].lost); rows.sort((a, b) => b[1].eligible - a[1].eligible || b[1].prizePct - a[1].prizePct || b[1].lost - a[1].lost); return rows.length ? `<h3 style="margin-top:14px">🎄 Drop 3 kg · 🏆 R1 000</h3><p class="note" style="margin-top:0">Final weigh in Sat 9 Jan. Must lose 3 kg or more (official). Then biggest % wins. Nobody at 3 kg: no winner.</p><table class="tbl"><tr><th>Name</th><th>Lost</th><th>Official</th><th>Safety</th></tr>${rows.map(([id, x], i) => `<tr><td>${i === 0 && x.eligible ? "🏆 " : ""}${esc(nameOf(id))}${x.kid ? " 🧒🏾" : ""}</td><td>${fmt(x.lost, 1)} kg</td><td>${fmt(x.prizeKg, 1)} kg · ${fmt(x.prizePct, 2)}%${x.eligible ? " ✅" : ""}</td><td>${x.fast ? "⚠️ Too fast" : "✅"}</td></tr>`).join("")}</table>` : ""; })()}
+      ${(() => { if (todayStr() < "2026-12-19" || todayStr() > "2027-01-16") return ""; const rows = MEMBERS.map((mm) => [mm.id, festDrop(rec(mm.id))]).filter(([, x]) => x).sort((a, b) => b[1].fast - a[1].fast || b[1].lost - a[1].lost); rows.sort((a, b) => b[1].eligible - a[1].eligible || b[1].prizeKg - a[1].prizeKg || b[1].prizePct - a[1].prizePct || b[1].lost - a[1].lost); return rows.length ? `<h3 style="margin-top:14px">🎄 Drop 3 kg · 🏆 R1 000</h3><p class="note" style="margin-top:0">Final weigh in Sat 9 Jan. Must lose 3 kg or more (official). Most kg lost wins (tie: bigger %). Nobody at 3 kg: no winner.</p><table class="tbl"><tr><th>Name</th><th>Lost</th><th>Official</th><th>Safety</th></tr>${rows.map(([id, x], i) => `<tr><td>${i === 0 && x.eligible ? "🏆 " : ""}${esc(nameOf(id))}${x.kid ? " 🧒🏾" : ""}</td><td>${fmt(x.lost, 1)} kg</td><td>${fmt(x.prizeKg, 1)} kg · ${fmt(x.prizePct, 2)}%${x.eligible ? " ✅" : ""}</td><td>${x.fast ? "⚠️ Too fast" : "✅"}</td></tr>`).join("")}</table>` : ""; })()}
       ${(() => { const rows = MEMBERS.flatMap((mm) => missedWeighIns(rec(mm.id)).map((d) => [mm.id, d])); return rows.length ? `<h3 style="margin-top:14px">⚖️ Catch up missed weigh ins</h3><p class="note" style="margin-top:0">Weigh them now; it counts for the missed weigh in.</p>
         ${rows.map(([id, d]) => `<div class="gwrow"><b>${esc(nameOf(id))} · ${fmtDate(d, { weekday: "short", day: "numeric", month: "short" })}</b><label>kg<input type="text" inputmode="decimal" data-catchkg="${id}" data-catchday="${d}"></label><button type="button" class="btn small" data-catchsave="${id}|${d}">Save</button></div>`).join("")}` : ""; })()}
       <h3 style="margin-top:14px">✍🏾 Record the crew's weights</h3>
@@ -2335,7 +2680,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
   }
 
   // ---------- Big daily check in (easy for everyone) ----------
-  function bigCheckin() { return bigCheckin0() + festButton(rec(state.me)); }
+  function bigCheckin() { return bigCheckin0() + festButton(rec(state.me)) + wrapButton(rec(state.me)); }
   // The festive challenge opens from one button under the check in.
   function festButton(r) {
     const t = todayStr(); if (t < addDays(FEST.from, -3) || t > FEST.to) return "";
@@ -2409,6 +2754,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
     const todayW = r.weights.find((x) => x.date === todayStr());
     return `
       <section class="card">
+        <button type="button" class="festbtn collectbtn" data-go="badges"><span>🏅</span><span class="grow"><b>My Badge Collection</b><small>${Object.values(bhist()).filter((x) => x.n).length} of 15 collected</small></span><span>›</span></button>
         <div class="private">🔒 Only you and the administrator can see your weights.</div>
         <div class="row">${avatar(state.me, "xl")}<div><h2 style="margin:0">${esc(nameOf(state.me))}</h2>
           <small>${esc(AVATARS[state.account.avatar]?.name || "")}: <i>${esc(AVATARS[state.account.avatar]?.pledge || "")}</i></small><br>
@@ -2494,7 +2840,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
   }
 
   // ---------- Reminders (phone notifications) ----------
-  const PUSH_LABELS = { nags: "⚠️ One habit reminder a day (e.g. not enough vegetables, protein or sleep)", fasting: "⏳ Fasting: halfway, 2 hours to go, and goal reached", prayer: "🙏🏾 Prayer times during a religious fast (6 AM, 12 PM, 3 PM, 6 PM, midnight, 3 AM)", messages: "📣 Messages and announcements from the administrator", vitamin: "💊 Take your Centrum (08:30, if not ticked)", meditate: "🧘🏾 5 minute meditation (12:30)", journal: "✍🏾 Quick journal write up (21:00)", meals: "🍽️ Meal reminders (08:00, 13:00, 18:30, only if not logged)", water: "🥛 Water reminders (10:30, 14:30, 17:30, if behind)", night: "🕘 Last meal before 9 PM (20:15)", nudge: "👋🏾 Nothing logged today (20:00)", weighin: "⚖️ Weigh in tomorrow (Friday evening)", alerts: "🛡️ Safety alerts for the administrator (08:00)" };
+  const PUSH_LABELS = { weekly: "📅 Week in a Nutshell (Sunday 20:30) and month report", letters: "✉️ When a letter to future me is ready", nags: "⚠️ One habit reminder a day (e.g. not enough vegetables, protein or sleep)", fasting: "⏳ Fasting: halfway, 2 hours to go, and goal reached", prayer: "🙏🏾 Prayer times during a religious fast (6 AM, 12 PM, 3 PM, 6 PM, midnight, 3 AM)", messages: "📣 Messages and announcements from the administrator", vitamin: "💊 Take your Centrum (08:30, if not ticked)", meditate: "🧘🏾 5 minute meditation (12:30)", journal: "✍🏾 Quick journal write up (21:00)", meals: "🍽️ Meal reminders (08:00, 13:00, 18:30, only if not logged)", water: "🥛 Water reminders (10:30, 14:30, 17:30, if behind)", night: "🕘 Last meal before 9 PM (20:15)", nudge: "👋🏾 Nothing logged today (20:00)", weighin: "⚖️ Weigh in tomorrow (Friday evening)", alerts: "🛡️ Safety alerts for the administrator (08:00)" };
   function remindersCard() {
     const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
     const on = state.push && state.push.enabled, prefs = (state.push && state.push.prefs) || {};
@@ -2828,7 +3174,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
   }
 
   function viewChallenge() {
-    return `<button class="btn ghost full keydates" data-go="calendar">📅 Key dates: week and month ending dates</button>
+    return `<button type="button" class="festbtn collectbtn" data-go="badges"><span>🏅</span><span class="grow"><b>My Badge Collection</b><small>Daily titles and special badges</small></span><span>›</span></button><button class="btn ghost full keydates" data-go="calendar">📅 Key dates: week and month ending dates</button>
       ${weeklyScreen()}
       ${weekSummaryCard(currentWeek(), "📒 This week so far")}
 
@@ -3128,6 +3474,12 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
       <div class="row" style="margin-top:10px">${f.revealed ? `<button class="btn ghost full" data-finale="hide">🔒 Seal the results again</button>` : `<button class="btn full" data-finale="reveal">🎬 Reveal the winners now</button>`}</div>
       <form class="form" id="prizeForm" style="margin-top:12px"><div class="grid2"><label>Grand prize, Biggest Loser (R)<input type="number" id="pzBl" min="0" value="${prizes().bl}"></label><label>Greatest effort prize (R)<input type="number" id="pzEf" min="0" value="${prizes().effort}"></label></div><button class="btn ghost full">Save prizes</button></form>
       <p class="note">Tip: gather the crew, press "Reveal the winners now", then open the Board tab together and tap through the ceremony.</p></section>
+    <section class="card"><h2>🧭 Self-Mastery settings</h2>
+      <form class="form" id="masteryForm"><p class="note" style="margin-top:0">Turn features on or off for everyone.</p>
+        <div class="grid2">${[["me", "ME button"], ["bank", "Discipline Bank"], ["letters", "Dear Future Me"], ["pillars", "Five Pillars"], ["weekly", "Week in a Nutshell"], ["monthly", "Month report"], ["nsv", "Victory Wall"], ["passport", "Passport"]].map(([k, l]) => `<label class="wraphide"><input type="checkbox" data-mfeat="${k}" ${(((c.mastery || {}).features || {})[k]) !== false ? "checked" : ""}> ${l}</label>`).join("")}</div>
+        <p class="note">Discipline Bank levels (coins needed). The first stays 0; each must be higher than the one before.</p>
+        <div class="grid2">${COIN_LEVELS.map(([i, n], k) => `<label>${i} ${n}<input type="number" min="0" data-mlevel="${k}" value="${((c.mastery || {}).levels || [0, 100, 250, 500, 1000, 2500, 5000])[k]}" ${k === 0 ? "readonly" : ""}></label>`).join("")}</div>
+        <button class="btn ghost full">Save Self-Mastery settings</button></form></section>
     <section class="card"><h2>⚙️ Challenge settings</h2>
       <form class="form" id="datesForm"><div class="grid2"><label>Start<input type="date" id="sStart" value="${s.start}" required></label><label>End<input type="date" id="sEnd" value="${s.end}" required></label></div>
         <button class="btn ghost full">Save challenge dates</button></form></section>
@@ -3189,6 +3541,9 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
     on("parentsForm", () => { const parents = {}; $$("[data-par]", v).forEach((i) => (parents[i.dataset.par] = i.value.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))); adminSend({ action: "parents", parents }, "👨‍👩‍👧 Parent links saved."); });
     on("annForm", () => adminSend({ action: "announce", to: $("#annTo").value, title: $("#annTitle").value, message: $("#annMsg").value, until: $("#annUntil").value }, "📣 Announcement sent."));
     $$("[data-rm-ann]", v).forEach((b) => b.addEventListener("click", () => adminSend({ action: "announce", remove: b.dataset.rmAnn })));
+    on("masteryForm", () => { const features = {}; $$("[data-mfeat]", v).forEach((i) => (features[i.dataset.mfeat] = i.checked)); const levels = $$("[data-mlevel]", v).map((i) => Number(i.value));
+      if (levels.some((x, i) => i > 0 && !(x > levels[i - 1]))) return toast("Each level must need more coins than the one before.");
+      adminSend({ action: "config", config: { ...A.config, mastery: { features, levels } } }, "🧭 Self-Mastery settings saved."); });
     on("prizeForm", () => adminSend({ action: "config", config: { ...A.config, prizes: { bl: Number($("#pzBl").value), effort: Number($("#pzEf").value) } } }, "🏆 Prizes saved."));
     on("finaleForm", () => { const v2 = $("#fAt").value; adminSend({ action: "finale", revealAt: v2 ? v2 + ":00+02:00" : "" }, "🏆 Reveal time saved."); });
     $$("[data-finale]", v).forEach((b) => b.addEventListener("click", () => {
@@ -3443,6 +3798,31 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
       await addEntry("challenges", { id: uid(), date: todayStr(), challengeId: c.id }, `🎯 ${esc(c.title)}: done! +${c.points} pts`, true);
     }));
     $$("[data-go]", v).forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
+    // v72 Self-Mastery handlers
+    const on = (id, fn) => { const f = $("#" + id, v); if (f) f.addEventListener("submit", (e) => { e.preventDefault(); fn(); }); };
+    $$("[data-halltab]", v).forEach((b) => b.addEventListener("click", () => { state.hallTab = b.dataset.halltab; render(); }));
+    on("mirrorForm", async () => { const a = [$("#mi1", v).value.trim(), $("#mi2", v).value.trim(), $("#mi3", v).value.trim()]; if (!a.some(Boolean)) return toast("Answer at least one question.");
+      await addEntry("reflections", { id: uid(), date: todayStr(), prompt: "Evening Stoic Mirror", text: `Did well: ${a[0] || "–"}\nImpulses: ${a[1] || "–"}\nTomorrow: ${a[2] || "–"}` }, "🌙 Mirror saved."); });
+    $$("[data-badge]", v).forEach((b) => b.addEventListener("click", () => badgeDetail(b.dataset.badge)));
+    $$("[data-mekind]", v).forEach((b) => b.addEventListener("click", () => meFlow(b.dataset.mekind)));
+    $$("[data-pillar]", v).forEach((b) => b.addEventListener("click", () => { state.pillar = b.dataset.pillar; render(); }));
+    $$("[data-weekend]", v).forEach((b) => b.addEventListener("click", () => { state.weekEnd = b.dataset.weekend; render(); }));
+    $$("[data-monthkey]", v).forEach((b) => b.addEventListener("click", () => { state.monthKey = b.dataset.monthkey; render(); }));
+    $$("[data-weekhide]", v).forEach((b) => b.addEventListener("change", () => { const H = store.get("sbc_week_hide", { weight: true, sleep: false, water: false }); H[b.dataset.weekhide] = b.checked; store.set("sbc_week_hide", H); render(); }));
+    $("[data-weekshare]", v)?.addEventListener("click", async () => { const t = todayStr(), sun = state.weekEnd || (new Date(t + "T12:00:00Z").getUTCDay() === 0 ? t : addDays(lastSunday(t), 7)), w = weekWrap(rec(state.me), sun), first = nameOf(state.me).split(" ")[0], H = store.get("sbc_week_hide", { weight: true, sleep: false, water: false });
+      shareOut(`${w.emoji} ${w.title}`, `${first}'s Week in a Nutshell: ${w.part}/7 days, ${w.avg}% of daily goals, ${fmt(w.steps)} steps.`, w.line, await weekImage(w, first, H)); });
+    $$("[data-nsv]", v).forEach((b) => b.addEventListener("click", () => { $("#nsvText", v).value = b.dataset.nsv; $$("[data-nsv]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
+    on("nsvForm", async () => { const text = $("#nsvText", v).value.trim(); if (!text) return toast("Choose or write your victory."); await addEntry("victories", { id: uid(), date: todayStr(), text, share: $("#nsvShare", v).checked }, "🏅 Victory saved. +3 coins"); });
+    $("#lWhen", v)?.addEventListener("change", (e) => $("#lCustomL", v).classList.toggle("hidden", e.target.value !== "custom"));
+    on("letterForm", async () => { const w = $("#lWhen", v).value, openOn = w === "custom" ? $("#lCustom", v).value : addDays(todayStr(), Number(w)); if (!openOn || openOn <= todayStr()) return toast("Choose a date after today.");
+      const ok = await addEntry("letters", { id: uid(), date: todayStr(), openOn, prompt: $("#lPrompt", v).value, text: $("#lText", v).value }, `✉️ Sealed until ${fmtDate(openOn, { day: "numeric", month: "short", year: "numeric" })}. +5 coins`); if (ok) render(); });
+    $$("[data-letteropen]", v).forEach((b) => b.addEventListener("click", () => { const x = (rec(state.me).letters || []).find((l) => l.id === b.dataset.letteropen); if (!x) return; const m = modal(`<h2>📬 From you, ${fmtDate(x.date, { day: "numeric", month: "long", year: "numeric" })}</h2>${x.prompt ? `<p class="note">${esc(x.prompt)}</p>` : ""}<div class="letterbody">${esc(x.text).replace(/\n/g, "<br>")}</div><button type="button" class="btn full" data-close>Close</button>`); $("[data-close]", m).addEventListener("click", closeModal); }));
+    on("mreflForm", async () => { const t = todayStr(), ym = state.monthKey && state.monthKey <= t.slice(0, 7) ? state.monthKey : t.slice(0, 7), e = { id: "mr" + ym, date: t, month: ym }; for (const k of ["a1", "a2", "a3", "a4"]) e[k] = $("#mr_" + k, v).value; await addEntry("monthrefl", e, "📝 Reflection saved."); });
+    $$("[data-wrapgo]", v).forEach((b) => b.addEventListener("click", () => { state.wrapDay = b.dataset.wrapgo; go("wrap"); }));
+    $$("[data-wrapday]", v).forEach((b) => b.addEventListener("click", () => { state.wrapDay = b.dataset.wrapday; render(); }));
+    $("[data-wraphide]", v)?.addEventListener("change", (e) => { store.set("sbc_wrap_hide", e.target.checked); render(); });
+    $("[data-wrapshare]", v)?.addEventListener("click", async () => { const w = dayWrap(rec(state.me), wrapDay()), first = nameOf(state.me).split(" ")[0], hide = store.get("sbc_wrap_hide", false);
+      shareOut(`${w.emoji} ${w.title}`, `${first}'s Day in a Nutshell: ${w.pct}% of daily goals${hide ? "" : `, ${fmt(Math.round(w.eaten))} kcal eaten`}, ${fmt(w.steps)} steps.`, w.line, await wrapImage(w, first, hide)); });
     $$("[data-nav]", v).forEach((b) => b.addEventListener("click", () => {
       state.jChecks = null;
       const d = addDays(state.date, Number(b.dataset.nav)); if (d <= todayStr()) { state.date = d; render(); }
@@ -3684,6 +4064,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
     render();
     toast(`${msg}${gained > 0 ? ` <b>+${gained} pts</b>` : ""}${!wasChecked ? " Checked in for the day ✓" : ""}<br><small style="opacity:.8">“${esc(q)}” · ${esc(who)}</small>`, 5200);
     if (party || !wasChecked) confetti();
+    setTimeout(checkNewBadges, 1800);
     return true;
   }
 
@@ -3719,6 +4100,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
   $("#inboxBtn").addEventListener("click", () => go("inbox"));
   $("#fastPill").addEventListener("click", () => go("fast"));
   $("#fastFab").addEventListener("click", () => go("fast"));
+  $("#meFab").addEventListener("click", () => go("self"));
   $("#whoBtn").addEventListener("click", () => (state.account ? accountMenu() : (state.authStep = null, render())));
   $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
 
@@ -3735,7 +4117,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
   document.getElementById("installBtn")?.addEventListener("click", installApp);
   updateInstallBtn(); window.matchMedia("(display-mode: standalone)").addEventListener?.("change", updateInstallBtn);
   // Links from reminders (e.g. /#food) open the right page.
-  window.addEventListener("load", () => { const h = location.hash.slice(1); if (h && ["food", "water", "move", "sleep", "journal", "admin", "board", "me", "inbox", "review", "fast", "goalplan", "story", "mind", "festive"].includes(h)) setTimeout(() => { go(h); history.replaceState(null, "", "/"); }, 900); });
+  window.addEventListener("load", () => { const h = location.hash.slice(1); if (h && ["food", "water", "move", "sleep", "journal", "admin", "board", "me", "inbox", "review", "fast", "goalplan", "story", "mind", "festive", "wrap", "self", "badges", "hall", "moments", "bank", "passport", "letters", "nsv", "pillars", "week", "month"].includes(h)) setTimeout(() => { go(h); history.replaceState(null, "", "/"); }, 900); });
 
   // Installable app: register the service worker and catch the install prompt (Android / desktop Chrome).
   if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
