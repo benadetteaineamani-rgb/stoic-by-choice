@@ -383,3 +383,45 @@ Peter's 2024 weight and goal are added automatically to his record when he joins
 - Food opens with: meal, time, then ⚡ Quick log: plate size (Small ~300, Normal ~500, Big ~750) and On diet / Partly / Off diet. Tap Save.
 - "Same as before" repeats a past meal in one tap.
 - Exact foods, scan and categories sit under "🔍 Pick exact foods".
+
+## 🎄 Festive 14 (v58)
+- 22 Dec 2026 to 4 Jan 2027. A Home card shows the day's 3 or 4 steps, the target, and all 14 days on tap.
+- Adults: lose 1.5 kg (stretch 2 kg), within the safe 0.5 to 1 kg a week. Under 18s: hold steady, build habits; no fasting or alcohol steps.
+- Preview shows from 19 Dec. The card disappears after 4 Jan.
+
+## 🎄 Drop 3 kg challenge (v59)
+- Everyone, under 18s included, aims to drop 3 kg from 22 Dec to 4 Jan. Start weight is the last weight before 22 Dec.
+- Home card: target, progress bar, today's steps, and a 💥 "no pity, no excuses" push line each day (Can't Hurt Me mindset).
+- Safety: "Too fast" warning if an adult drops over 2 kg in 7 days, or an under 18 over 1.5% in 7 days. The person gets a card warning and an 08:00 reminder to eat 3 meals; a child's parent gets it in the 07:30 flags. Admin → Progress shows "🎄 Drop 3 kg" with ⚠️ rows first.
+- Calorie floor and the existing junior points cap stay in place.
+
+## Fasting in the Drop 3 kg challenge (v60)
+- Fast days are counted on the card (⏳ N fast days).
+- On a fast day the card says how many meals to eat after the fast, and the daily basics switch to fast day basics.
+- "Too fast" line is higher with 2+ fast days in the week (adults 2.5 kg, under 18s 2%), since early fasting loss is partly water.
+- Warnings for fasters say "break your fast with a full meal" (card, 08:00 reminder, parent flag).
+
+## Start weight for Drop 3 kg (v62)
+- The Sat 19 Dec weigh in moved to Sun 20 Dec (core.js weighDays MOVED). It counts as that fortnight's official weigh in; 19 Dec is not a missed weigh in.
+- Counting starts from the official weight of Sun 20 Dec. Without it, the card asks the person to weigh in with Dr Benadette.
+- Next official weigh in: Sat 2 Jan. Final home weigh: Mon 4 Jan.
+
+## Simpler Home (v63)
+- Order: Check in → Drop 3 kg → Coach → Today's points → the rest.
+- Drop 3 kg card: target, bar, today's steps and push. Safety, daily basics and all 14 days sit under "More".
+- Today's points: the list folds into "📋 N left to earn"; water, sleep and steps tiles stay visible.
+- "Put the app on your phone" moved below the points.
+
+## Festive challenge button (v64)
+- A "🎄 Festive challenge" button sits right under the daily check in (adults and under 18s), showing the day and kg lost. ⚠️ shows if dropping too fast.
+- It opens the challenge on its own page (/#festive). The full card is no longer on Home.
+
+## Festive prize (v65)
+- 🏆 R1 000: only people who lose 3 kg or more on official weigh ins (Sun 20 Dec to the last official weigh in by Mon 4 Jan) can win; of those, the biggest % of body weight wins. Nobody at 3 kg: no winner (v66).
+- Shown on the button and challenge page. Admin → Progress ranks everyone by official % with 🏆 on the leader.
+
+## Final festive weigh in: Sat 9 Jan (v68)
+- Plan: 14 days (22 Dec to 4 Jan), then a 5 day catch up week (5 to 9 Jan) with its own steps and push lines.
+- Weigh ins: Sun 20 Dec start, Sat 2 Jan check, Sat 9 Jan final. The prize uses the last official weight up to 9 Jan.
+- Reminders: Fri 8 Jan 19:00 and Sat 9 Jan 07:00. The button and page disappear after 9 Jan; the admin table stays until 16 Jan.
+- "Too fast" only uses a weight from the last 7 days.

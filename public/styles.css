@@ -852,3 +852,15 @@ details.fold .card { box-shadow: none; border: 0; padding: 8px 0 0; margin: 0; b
 .quickplate .qsize .jopt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; }
 .quickplate .qsize .jopt span { font-size: 26px; }
 .quickplate .qsize .jopt small { opacity: .7; font-size: 11px; }
+.card.festive { border-color: #2E8B57; background: linear-gradient(160deg, #10241A, #1A1A10); }
+.card.festive h2 { margin: 0; }
+.feststeps { margin: 6px 0 2px; padding-left: 4px; list-style: none; display: grid; gap: 6px; }
+.feststeps li { background: rgba(255,255,255,.05); border-radius: 10px; padding: 8px 10px; }
+.festday { margin: 10px 0; opacity: .75; } .festday.now { opacity: 1; }
+.feststeps li.push { background: #3A1A0E; border: 1px solid #E5732E; }
+.pushline { margin: 2px 0 0; font-weight: 700; color: #E5732E; }
+.festbtn { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 12px; padding: 14px 16px; border-radius: 16px; border: 1px solid #2E8B57; background: linear-gradient(160deg, #10241A, #1A1A10); color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.festbtn > span:first-child { font-size: 28px; }
+.festbtn .grow { flex: 1; display: flex; flex-direction: column; }
+.festbtn small { opacity: .8; }
+.festprize { margin: 4px 0 0; color: #F2C14E; }

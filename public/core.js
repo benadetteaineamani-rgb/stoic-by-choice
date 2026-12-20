@@ -182,7 +182,7 @@ const portions = (f) => { const x = FOOD_BY_ID[f.foodId]; const n = x ? parseFlo
 const MEAL_SLOT = { Breakfast: 1, "Meal 1": 1, Lunch: 2, "Meal 2": 2, Dinner: 3, "Meal 3": 3 }; // active minutes needed for the Move points (or reach the step goal)
 export const POINTS_VERSION = 2;
 // Bumped with every release. The server (same deploy) reports its version; a phone running an older copy reloads itself.
-export const APP_VERSION = "57";
+export const APP_VERSION = "68";
 
 export const KCAL_PER_KG = 7700;
 
@@ -254,7 +254,9 @@ export function makeEngine(ctx) {
     const s = S(), out = [];
     let d = s.start;
     while (dow(d) !== 6) d = addDays(d, 1);
-    for (; d <= s.end; d = addDays(d, 14)) out.push(d);
+    // A weigh in moved by the administrator: Sat 19 Dec 2026 was held on Sun 20 Dec.
+    const MOVED = { "2026-12-19": "2026-12-20" };
+    for (; d <= s.end; d = addDays(d, 14)) out.push(MOVED[d] || d);
     return out;
   }
   const isWeighDay = (d) => weighDays().includes(d);
@@ -264,6 +266,29 @@ export function makeEngine(ctx) {
   const startWeight = (r) => { if (r.profile.startWeight) return r.profile.startWeight; const w = sortByDate(r.weights); return w.length ? w[0].kg : null; };
   const weightOn = (r, d) => { const w = sortByDate(r.weights).filter((x) => x.date <= d); return w.length ? w[w.length - 1].kg : startWeight(r); };
   const latestWeight = (r) => weightOn(r, "9999-12-31");
+  // Festive 14 "Drop 3 kg" challenge, with safety checks.
+  const FEST_FROM = "2026-12-22", FEST_TO = "2027-01-09", FEST_KG = 3, FEST_BASE = "2026-12-20";
+  function festDrop(r) {
+    const ws = sortByDate(r.weights || []), off = ws.find((x) => x.verified && x.date === FEST_BASE);
+    // Counting starts from the official weigh in of Sun 20 Dec. No official weight yet: the last weight before 22 Dec.
+    const base = off ? off.kg : weightOn(r, addDays(FEST_FROM, -1)) || (ws.find((x) => x.date >= FEST_FROM) || {}).kg;
+    if (!base) return null;
+    const last = ws[ws.length - 1], now = latestWeight(r), lost = Math.max(0, base - now);
+    // Fasting is counted: fast days let the body drop more (water and stored sugar first), so the "too fast" line is a little higher.
+    const t = today(), fdays = []; for (let d = FEST_FROM; d <= t && d <= FEST_TO; d = addDays(d, 1)) if (fastHoursOn(r, d) > 0) fdays.push(d);
+    let fast = false;
+    if (last && last.date > FEST_BASE && last.date >= addDays(t, -7)) {
+      const prev = weightOn(r, addDays(last.date, -7)), recent = fdays.filter((d) => d > addDays(last.date, -7) && d <= last.date).length, many = recent >= 2;
+      if (prev && prev - last.kg > (isMinor(r) ? prev * (many ? 0.02 : 0.015) : many ? 2.5 : 2)) fast = true;
+    }
+    const todayH = fastHoursOn(r, t);
+    const offEnd = [...ws].reverse().find((x) => x.verified && x.date > FEST_BASE && x.date <= FEST_TO);
+    // The R1 000 prize: of those who lost 3 kg or more, the biggest % of body weight lost, official weigh ins only (20 Dec to the final official weigh in on Sat 9 Jan).
+    const prizeKg = off && offEnd ? Math.max(0, off.kg - offEnd.kg) : 0, prizePct = prizeKg ? (prizeKg / off.kg) * 100 : 0;
+    // Only someone who lost at least 3 kg on official weigh ins can win. If nobody does, nobody wins.
+    const eligible = prizeKg >= FEST_KG - 1e-9;
+    return { prizePct, prizeKg, eligible, base, official: !!off, now, lost, target: base - FEST_KG, pct: Math.min(100, (lost / FEST_KG) * 100), fast, kid: isMinor(r), faster: isFaster(r) || fdays.length > 0, fastDays: fdays.length, todayH, meals: todayH ? mealsForFast(todayH) : 3 };
+  }
   /** Official weight: the latest weight recorded by the administrator at or before d (or the starting weight). */
   const officialWeightOn = (r, d) => { const w = sortByDate(r.weights).filter((x) => x.verified && x.date <= d); return w.length ? w[w.length - 1].kg : startWeight(r); };
   // Weight lost in one challenge week, as a percentage of body weight (never kg, for privacy). Everyone is
@@ -765,7 +790,7 @@ export function makeEngine(ctx) {
 
   return {
     weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate, planRate,
-    calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, beforeJoin, challengeWeeks, currentWeek, challengeMonths, weeks, treats, score, periodScore,
+    festDrop, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, beforeJoin, challengeWeeks, currentWeek, challengeMonths, weeks, treats, score, periodScore,
     bestStreak, challengeDay, computeAll, weekLoss, QUICK, quickOn, QUICK_MEALS, OFF_PLAN, fastsOn, fastDone, activeFast, isFaster, fastHoursOn, struggling, fastGoalOn, windowFor, nags, missedWeighIns, P, T, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn,
   };
 }

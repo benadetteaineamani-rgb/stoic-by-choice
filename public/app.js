@@ -213,7 +213,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
 
   // ---------- Rules engine (the same code the server uses for the official points) ----------
   const E = makeEngine({ settings, config: () => state.config, today: todayStr, challengeDefs: () => state.challenges, adjustments: () => [] });
-  const { weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate,
+  const { festDrop, weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate,
     planRate, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, weeks, treats, challengeDay, challengeWeeks, currentWeek, challengeMonths, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn, QUICK, quickOn, QUICK_MEALS, OFF_PLAN, fastsOn, fastDone, activeFast, isFaster, struggling, windowFor, fastGoalOn, nags, missedWeighIns } = E;
   const treatOn = (r, d) => (r.treats || []).some((t) => t.date === d);
   const sortByDate = (arr) => [...arr].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -607,7 +607,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
     $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === state.tab));
     if (!signedIn) { $("#view").innerHTML = viewAuth(); bindAuth(); return; }
     if (state.pending || !state.me) { $("#view").innerHTML = viewPending(); bindAuth(); return; }
-    const views = { today: viewToday, challenge: viewChallenge, log: () => isJunior() && !state.junDetail ? juniorCard() : ({ move: viewMove, water: viewWater, sleep: viewSleep, journal: viewJournal }[state.logMode] || viewFood)(), food: viewFood, move: viewMove, board: viewBoard, awards: viewAwards, calendar: viewCalendar, profile: viewProfile, recipes: viewRecipes, inbox: viewInbox, review: viewReview, fast: viewFast, goalplan: viewGoalPlan, story: viewStory, mind: viewMind, calc: viewCalc, me: viewMe, admin: viewAdmin };
+    const views = { today: viewToday, challenge: viewChallenge, log: () => isJunior() && !state.junDetail ? juniorCard() : ({ move: viewMove, water: viewWater, sleep: viewSleep, journal: viewJournal }[state.logMode] || viewFood)(), food: viewFood, move: viewMove, board: viewBoard, awards: viewAwards, calendar: viewCalendar, profile: viewProfile, recipes: viewRecipes, inbox: viewInbox, festive: () => festiveCard(rec(state.me)) || `<section class="card"><p>The festive challenge has ended.</p></section>`, review: viewReview, fast: viewFast, goalplan: viewGoalPlan, story: viewStory, mind: viewMind, calc: viewCalc, me: viewMe, admin: viewAdmin };
     if (state.tab === "admin" && a.role !== "admin") state.tab = "today";
     const canBack = state.tab !== "today" || navStack.length > 0, canFwd = fwdStack.length > 0;
     $("#view").innerHTML = (canBack || canFwd ? `<div class="navrow"><button class="backbtn" data-back ${canBack ? "" : "disabled"}>‹ Back</button><button class="backbtn fwd" data-fwd ${canFwd ? "" : "disabled"}>Forward ›</button></div>` : "") + (views[state.tab] || viewToday)();
@@ -730,10 +730,10 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
     return `<section class="card scorecard">
       <div class="row between"><h2>⭐ Today's points</h2><span class="pill ${pts > 0 ? "good" : ""}">${pts} of ${sc.max}</span></div>
       <div class="scbar"><i style="width:${Math.min(100, (pts / sc.max) * 100)}%"></i></div>
-      <div class="sclist">${(() => { const fl = sc.items.filter((x) => x.flag); return fl.length > 3 ? [...sc.items.filter((x) => !x.flag), ...fl.slice(0, 3), { k: "flag", flag: true, icon: "🚩", label: `${fl.length - 3} more flags`, how: "Open Food to see them all", pts: 0 }] : sc.items; })().map((it) => `<div class="scrow ${it.penalty || it.flag ? "penalty" : it.done ? "done" : ""}" ${it.penalty ? "" : it.flag ? `data-go="food"` : attr(it)} role="button" tabindex="0">
+      <details class="fold"><summary>📋 ${sc.items.filter((x) => !x.flag && !x.done && !x.penalty && !x.auto).length} left to earn</summary><div class="sclist">${(() => { const fl = sc.items.filter((x) => x.flag); return fl.length > 3 ? [...sc.items.filter((x) => !x.flag), ...fl.slice(0, 3), { k: "flag", flag: true, icon: "🚩", label: `${fl.length - 3} more flags`, how: "Open Food to see them all", pts: 0 }] : sc.items; })().map((it) => `<div class="scrow ${it.penalty || it.flag ? "penalty" : it.done ? "done" : ""}" ${it.penalty ? "" : it.flag ? `data-go="food"` : attr(it)} role="button" tabindex="0">
         <span class="scicon">${icon(it)}</span>
         <span class="grow"><b>${esc(it.label)}</b><small>${esc(it.how)}${it.progress ? ` · <em>${esc(it.progress)}</em>` : ""}${it.warn && d === todayStr() && it.k === "food" ? `<br><span class="warnline">⚠️ ${eating(rec(state.me), d).fasted ? "Fewer than 2 meals or too little food" : "Fewer than 3 meals"} by tonight costs ${Math.abs(POINTS.eatPenalty)} points${saHour() >= 18 ? ". Last meal before 9 PM" : ""}</span>` : ""}</small></span>
-        <span class="scpts">${it.flag ? "Bad habit" : it.penalty ? it.pts : `${it.done ? "✓ " : ""}${it.auto ? "" : "+" + it.pts}`}</span></div>`).join("")}</div>
+        <span class="scpts">${it.flag ? "Bad habit" : it.penalty ? it.pts : `${it.done ? "✓ " : ""}${it.auto ? "" : "+" + it.pts}`}</span></div>`).join("")}</div></details>
       <div class="tiles" style="margin-top:12px">
         <div class="tile water ${g >= wt ? "done" : ""}"><div class="tile-top" data-go="water">${glassSvg(true)}<b>${g}<small>/${wt}</small></b></div><small data-go="water">glasses of 250 ml</small>
           <button class="tile-plus" data-water="1" aria-label="One more glass">+ 1</button></div>
@@ -1310,7 +1310,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
   const GATED = ["log", "fast"];
   function checkinFirst() { state.tab = "today"; render(); window.scrollTo({ top: 0, behavior: "smooth" }); toast("👋🏾 Check in first."); }
   function viewToday() {
-    if (isJunior() && !state.junDetail) return `${needCheckin() ? bigCheckin() : ""}${installCard()}
+    if (isJunior() && !state.junDetail) return `${needCheckin() ? bigCheckin() : festButton(rec(state.me))}${installCard()}
       ${catchWeighCard(rec(state.me))}
       ${fastBanner()}
       ${rec(state.me).profile.fastPlan && !activeFast(rec(state.me)) ? fastingCard() : ""}
@@ -1323,17 +1323,18 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
       ${announcementsCard()}
       ${homeScreen()}
       ${stoicCard()}`;
-    return `${needCheckin() ? bigCheckin() : ""}${installCard()}
+    return `${needCheckin() ? bigCheckin() : ""}
       ${isJunior() ? `<button type="button" class="btn full" data-jeasy style="margin-bottom:12px">⭐ Back to my easy check</button>` : ""}
       ${needCheckin() ? "" : bigCheckin()}
-      ${maintenanceCard()}
-      ${activitiesCard()}
-      ${buddyCard()}
-      ${weeklyReportCard()}
       ${catchWeighCard(rec(state.me))}
       ${fastBanner()}
-      ${rec(state.me).profile.fastPlan && !activeFast(rec(state.me)) ? fastingCard() : ""}
       ${coachCard()}
+      ${activitiesCard()}
+      ${installCard()}
+      ${maintenanceCard()}
+      ${rec(state.me).profile.fastPlan && !activeFast(rec(state.me)) ? fastingCard() : ""}
+      ${buddyCard()}
+      ${weeklyReportCard()}
       ${nagsCard(rec(state.me))}
       ${willCard(rec(state.me))}
       ${commitCard(rec(state.me))}
@@ -1775,6 +1776,47 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
       ${list.length ? list.map(card).join("") : `<section class="card"><div class="empty">No stories yet. Be the first: beat a craving and post it. 🛡️</div></section>`}`;
   }
   // Missed weigh in: stays on Home until the administrator records a catch up weight.
+  // 🎄 Festive challenge: 14 day plan, 22 Dec to 4 Jan, then a catch up week to the final weigh in on Sat 9 Jan. Short steps; the daily basics on tap.
+  const FEST = { from: "2026-12-22", to: "2027-01-09", days: [
+    ["🚀 Start strong", ["⚖️ Weigh at home. Note it.", "🧹 Remove 1 temptation from the house.", "🚶🏾 Walk 30 min."]],
+    ["🛒 Shop smart", ["🥦 Buy veg and lean protein for Christmas.", "🍽️ Plate: ½ veg, ¼ protein, ¼ starch.", "👟 8 000 steps."]],
+    ["🎄 Christmas Eve", ["🍳 Protein breakfast.", "🙅🏾 No tasting while cooking.", "🌙 Dinner before 9 PM."]],
+    ["🎁 Christmas Day", ["🍽️ One plate. Half of it veg.", "🍰 One small dessert. Enjoy it.", "🚶🏾 Family walk after lunch.", ["🥤 Water between drinks.", "💧 Water between sweet drinks."]]],
+    ["🔄 Reset day", ["🥗 Leftovers: protein and salad only.", "🚶🏾 Walk 45 min.", "💧 Extra glass of water."]],
+    ["⏳ Light day", [["⏳ Try a 16:8 fast (optional).", "🍎 No snacks after dinner."], "👟 10 000 steps.", "🍬 No sweets today."]],
+    ["📦 Prep the week", ["🥘 Cook 2 healthy meals ahead.", "🚫 No sugary drinks.", "😴 Sleep 8 hours."]],
+    ["💪 New week", ["🏋🏾 20 min strength: squats, push ups.", "📊 Check your pod on the Board.", "🍽️ Log every meal."]],
+    ["🔥 Braai rules", ["🥩 Lean meat. Salad first.", "🍞 Skip the second roll or pap.", "🚶🏾 Walk 30 min."]],
+    ["🎆 New Year's Eve", ["🍗 Protein lunch. Light dinner.", ["🥂 Max 2 drinks. Water between.", "🥤 Max 1 sweet drink."], "😴 Plan your sleep."]],
+    ["🌅 Fresh start", ["🎯 Write one 2027 goal in your Journal.", "🚶🏾 New Year walk, 45 min.", "🥗 Clean, simple meals."]],
+    ["⚖️ Weigh in day", ["⚖️ Weigh in with Dr Benadette.", "🍳 Protein breakfast.", "👟 10 000 steps."]],
+    ["🧠 Hold the line", ["🍬 No sweets. Use the Mind game if tempted.", "💧 2 extra glasses of water.", "😴 Bed by 10 PM."]],
+    ["🏁 Check point", ["⚖️ Weigh at home. How far to 3 kg?", "📝 Stoic review: win, slip, change.", "🔁 Catch up week starts tomorrow."]],
+    ["🔁 Catch up 1", ["🎯 Kg left ÷ 5 days = today's aim.", "🚫 No sugar, no bread today.", "🚶🏾 Walk 45 min."]],
+    ["🔁 Catch up 2", ["🥗 Half plate veg, every meal.", "💧 2 extra glasses of water.", "🏋🏾 20 min strength."]],
+    ["🔁 Catch up 3", [["⏳ Optional 16:8 fast.", "🍎 No snacks after dinner."], "👟 10 000 steps.", "😴 Bed by 10 PM."]],
+    ["🔁 Catch up 4", ["🍳 Protein at every meal.", "🧂 Less salt today.", "🚶🏾 Walk 45 min."]],
+    ["⚖️ Final weigh in", ["⚖️ Final weigh in with Dr Benadette.", "🏆 3 kg or more? You're in for R1 000.", "📝 Stoic review: what made the difference?"]],
+  ] };
+  // "Can't hurt me" mindset (after David Goggins): no self pity, push past the first "I'm done". Effort, never starving.
+  const PUSH = ["🪞 Mirror: say your real weight out loud. No excuses.", "🍪 Cookie jar: remember one hard thing you beat.", "⏱️ When you want to stop the walk, go 10 more minutes.", "🙅🏾 No pity today. Feel the craving. Don't obey it.", "🔥 Do the walk you least want to do.", "🧊 Uncomfortable? Good. That's growth.", "🪞 Mirror: write one lie you tell yourself about food.", "💪 One more set than yesterday.", "🍪 Cookie jar: add today's win.", "🎯 Party plan done before you arrive.", "🌅 No one is coming to save you. Start.", "⚖️ The scale is truth. Face it, then go.", "🧠 Your mind quits at 40%. Push on.", "🏁 Finish harder than you started.", "⏳ 5 days. Every meal counts.", "🔥 Comfort is the enemy this week.", "💪 Push past the first \"I'm done\".", "🪞 Mirror: did you earn today?", "🏁 Leave nothing on the table."];
+  function festiveCard(r) {
+    const t = todayStr(), start = addDays(FEST.from, -3); if (t < start || t > FEST.to) return "";
+    const n = diffDays(FEST.from, t), kid = isMinor(r), fd = festDrop(r), fasting = fd && (fd.todayH > 0 || activeFast(r));
+    const goal = fd ? `🎯 <b>${fmt(fd.target, 1)} kg</b>` : "";
+    const prog = fd && fd.official ? `<div class="bar" style="margin:8px 0 2px"><i style="width:${fd.pct}%"></i></div><small>${fmt(fd.lost, 1)} / 3 kg${fd.fastDays ? ` · ⏳ ${fd.fastDays}` : ""}</small>` : `<p style="margin:6px 0 0">⚖️ Weigh in with Dr Benadette first.</p>`;
+    const warn = fd && fd.fast ? `<div class="fastday warn" style="margin-top:8px">⚠️ <b>Too fast.</b> ${fd.faster ? "Break your fast with a full meal." : "Eat all 3 meals."}</div>` : "";
+    const fastNote = fasting ? `<div class="fastday" style="margin-top:8px">⏳ Fast day: ${fd.meals} meal${fd.meals === 1 ? "" : "s"} after.</div>` : "";
+    const step = (x) => `<li>${esc(Array.isArray(x) ? x[kid ? 1 : 0] : x)}</li>`;
+    const day = (i, full) => `${full ? `<b>${fmtDate(addDays(FEST.from, i), { weekday: "short", day: "numeric", month: "short" })} · ${esc(FEST.days[i][0])}</b>` : `<b>${esc(FEST.days[i][0])}</b>`}<ul class="feststeps">${FEST.days[i][1].map(step).join("")}<li class="push"><b>💥 ${esc(PUSH[i])}</b></li></ul>`;
+    const more = `<details class="fold"><summary>More</summary>
+      <p class="note" style="margin:6px 0 0">🛡️ ${fd && fd.faster ? "Full meals in your window." : "Never skip meals."} Dizzy or faint? Stop and eat${kid ? ", tell a parent" : ""}.</p>
+      <p class="note" style="margin:6px 0 0">${fasting ? "Daily: check in · water · log meals · gentle walk." : "Daily: check in · 8 glasses · log meals · move 30 min."}</p>
+      <details class="fold"><summary>📅 All days</summary>${FEST.days.map((_, i) => `<div class="festday${i === n ? " now" : ""}">${day(i, true)}</div>`).join("")}</details></details>`;
+    const head = (title) => `<div class="row between"><h2>🎄 ${title}</h2><span>${goal}</span></div><p class="festprize">🏆 <b>R1 000</b>: lose 3 kg or more. Biggest % wins. No 3 kg, no winner.</p><p class="festprize" style="color:inherit">⚖️ Weigh ins: <b>Sun 20 Dec</b> start · <b>Sat 9 Jan</b> final.</p>`;
+    if (n < 0) return `<section class="card festive">${head("Drop 3 kg")}${prog}<p style="margin:6px 0 0">Starts Tue 22 Dec.</p>${more}</section>`;
+    return `<section class="card festive">${head(`Drop 3 kg · Day ${n + 1}/${FEST.days.length}`)}${prog}${warn}${fastNote}<div style="margin-top:8px">${day(n)}</div>${more}</section>`;
+  }
   function catchWeighCard(r) {
     const m = missedWeighIns(r); if (!m.length) return "";
     return `<section class="card catchw"><b>⚖️ Catch up your weigh in</b><p style="margin:4px 0 0">Missed ${m.map((d) => fmtDate(d, { weekday: "short", day: "numeric", month: "short" })).join(", ")}. See Dr Benadette as soon as you can.</p></section>`;
@@ -2134,6 +2176,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
       <details class="fold" style="margin-top:10px"><summary>📏 Heights for BMI</summary>
         <form class="form" id="heightForm"><div class="grid2">${MEMBERS.map((m) => `<label>${esc(nameOf(m.id))} (cm)<input type="text" inputmode="numeric" data-int data-hcm="${m.id}" value="${rec(m.id).profile.heightCm || ""}" placeholder="e.g. 165"></label>`).join("")}</div>
           <button class="btn full">Save heights</button><p class="note">Participants can also enter their own height in My profile.</p></form></details>
+      ${(() => { if (todayStr() < "2026-12-19" || todayStr() > "2027-01-16") return ""; const rows = MEMBERS.map((mm) => [mm.id, festDrop(rec(mm.id))]).filter(([, x]) => x).sort((a, b) => b[1].fast - a[1].fast || b[1].lost - a[1].lost); rows.sort((a, b) => b[1].eligible - a[1].eligible || b[1].prizePct - a[1].prizePct || b[1].lost - a[1].lost); return rows.length ? `<h3 style="margin-top:14px">🎄 Drop 3 kg · 🏆 R1 000</h3><p class="note" style="margin-top:0">Final weigh in Sat 9 Jan. Must lose 3 kg or more (official). Then biggest % wins. Nobody at 3 kg: no winner.</p><table class="tbl"><tr><th>Name</th><th>Lost</th><th>Official</th><th>Safety</th></tr>${rows.map(([id, x], i) => `<tr><td>${i === 0 && x.eligible ? "🏆 " : ""}${esc(nameOf(id))}${x.kid ? " 🧒🏾" : ""}</td><td>${fmt(x.lost, 1)} kg</td><td>${fmt(x.prizeKg, 1)} kg · ${fmt(x.prizePct, 2)}%${x.eligible ? " ✅" : ""}</td><td>${x.fast ? "⚠️ Too fast" : "✅"}</td></tr>`).join("")}</table>` : ""; })()}
       ${(() => { const rows = MEMBERS.flatMap((mm) => missedWeighIns(rec(mm.id)).map((d) => [mm.id, d])); return rows.length ? `<h3 style="margin-top:14px">⚖️ Catch up missed weigh ins</h3><p class="note" style="margin-top:0">Weigh them now; it counts for the missed weigh in.</p>
         ${rows.map(([id, d]) => `<div class="gwrow"><b>${esc(nameOf(id))} · ${fmtDate(d, { weekday: "short", day: "numeric", month: "short" })}</b><label>kg<input type="text" inputmode="decimal" data-catchkg="${id}" data-catchday="${d}"></label><button type="button" class="btn small" data-catchsave="${id}|${d}">Save</button></div>`).join("")}` : ""; })()}
       <h3 style="margin-top:14px">✍🏾 Record the crew's weights</h3>
@@ -2292,7 +2335,14 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
   }
 
   // ---------- Big daily check in (easy for everyone) ----------
-  function bigCheckin() {
+  function bigCheckin() { return bigCheckin0() + festButton(rec(state.me)); }
+  // The festive challenge opens from one button under the check in.
+  function festButton(r) {
+    const t = todayStr(); if (t < addDays(FEST.from, -3) || t > FEST.to) return "";
+    const n = diffDays(FEST.from, t), fd = festDrop(r);
+    return `<button type="button" class="festbtn" data-go="festive"><span>🎄</span><span class="grow"><b>Festive challenge · 🏆 R1 000</b><small>${n < 0 ? "Drop 3 kg · starts Tue 22 Dec" : `Day ${n + 1}/${FEST.days.length} · ${fd && fd.official ? fmt(fd.lost, 1) + " / 3 kg" : "Drop 3 kg"}`}</small></span>${fd && fd.fast ? "<span>⚠️</span>" : ""}<span>›</span></button>`;
+  }
+  function bigCheckin0() {
     const r = rec(state.me), t = todayStr(), st = dayStatus(r, t);
     if (!st.checkin) return `<button class="checkin-big" data-act="checkin"><span class="ci-icon">👋🏾</span><span><b>Check in first</b><small>Tap to start your day. +${POINTS.checkin} pts</small></span></button>`;
     return `<section class="card checked-in"><div class="row"><span class="ci-done">✅</span><div><b>You checked in today!</b><br><small>Well done. Tap a picture to add more:</small></div></div>
@@ -3685,7 +3735,7 @@ import { APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, makeEngine, finale
   document.getElementById("installBtn")?.addEventListener("click", installApp);
   updateInstallBtn(); window.matchMedia("(display-mode: standalone)").addEventListener?.("change", updateInstallBtn);
   // Links from reminders (e.g. /#food) open the right page.
-  window.addEventListener("load", () => { const h = location.hash.slice(1); if (h && ["food", "water", "move", "sleep", "journal", "admin", "board", "me", "inbox", "review", "fast", "goalplan", "story", "mind"].includes(h)) setTimeout(() => { go(h); history.replaceState(null, "", "/"); }, 900); });
+  window.addEventListener("load", () => { const h = location.hash.slice(1); if (h && ["food", "water", "move", "sleep", "journal", "admin", "board", "me", "inbox", "review", "fast", "goalplan", "story", "mind", "festive"].includes(h)) setTimeout(() => { go(h); history.replaceState(null, "", "/"); }, 900); });
 
   // Installable app: register the service worker and catch the install prompt (Android / desktop Chrome).
   if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));

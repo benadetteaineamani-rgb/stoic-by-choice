@@ -768,6 +768,7 @@ function childDay(engine, r, d, partial = false) {
   if (partial && mins < 20 && steps < engine.stepGoal()) { if (mins || steps) good.push(`${mins} active minutes so far`); }
   else if (mins < 20 && steps < engine.stepGoal()) flags.push({ label: "Not enough movement", how: mins || steps ? `${mins} active minutes, ${steps.toLocaleString("en-ZA")} steps (goal 20 minutes or ${engine.stepGoal().toLocaleString("en-ZA")} steps)` : "No movement logged" });
   else good.push(mins >= 20 ? `${mins} active minutes` : `${steps.toLocaleString("en-ZA")} steps`);
+  { const fd = engine.festDrop(r); if (fd && fd.fast) flags.unshift({ label: "Weight dropping too fast", how: fd.faster ? "Dropping fast while fasting: make sure they break the fast with full meals" : "Lost more than 1.5% in a week: make sure they eat 3 full meals" }); }
   const sl = engine.sleepOn(r, d), stg = engine.sleepTarget(r);
   if (!sl) flags.push({ label: "Sleep not logged", how: `Aim for ${stg} hours` }); else if (sl.hours < stg) flags.push({ label: "Short sleep", how: `${sl.hours} of ${stg} hours` }); else good.push(`${sl.hours} hours of sleep`);
   return { name: first, date: d, flags, good };
@@ -959,6 +960,9 @@ export async function runScheduled(nowHM = env("TEST_TIME") || saTime()) {
       if (prefs.meditate && due("12:30") && !done("meditate")) await send("med", "🧘🏾 5 minute pause", "Breathe slowly for 5 minutes.", "/");
       if (prefs.journal && due("21:00") && !done("write")) await send("write", "✍🏾 Quick journal", "Write a few lines about today.", "/");
       // Missed a weigh in: a short reminder every second morning until it is caught up.
+      if (prefs.weighin && today === "2027-01-08" && due("19:00")) await send("fwe", "⚖️ Final festive weigh in tomorrow", "Sat 9 Jan. 3 kg wins a shot at R1 000.", "/");
+      if (prefs.weighin && today === "2027-01-09" && due("07:00")) await send("fwd", "⚖️ Final weigh in today", "See Dr Benadette. Good luck!", "/");
+      { const fd = engine.festDrop(r); if (fd && fd.fast && due("08:00")) await send("ffast", "⚠️ Weight dropping too fast", fd.faster ? "Break your fast with a full meal today. Safe beats fast." : "Eat 3 full meals today. Safe beats fast.", "/"); }
       { const miss = engine.missedWeighIns(r); if (prefs.weighin && miss.length && due("08:00") && diffDays(miss[0], today) % 2 === 0) await send("wcatch", "⚖️ Catch up your weigh in", `Missed ${fmtDay(miss[0])}. See Dr Benadette today.`, "/"); }
       if (prefs.weighin && wd && due("19:00")) await send("weighin", "⚖️ Weigh in tomorrow", "Tomorrow morning. Water and sleep well tonight.", "/");
     }
