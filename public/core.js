@@ -8,7 +8,7 @@ export const DEFAULT_SETTINGS = { start: "2026-11-17", end: "2027-04-24", title:
 
 export const DEFAULT_CONFIG = {
   // Scoring version 2 (19 Nov 2026): one clear daily scorecard worth 20 points, each item counted once per day.
-  points: { checkin: 4, food: 3, exercise: 5, water: 3, sleep: 2, reflect: 1, task: 2, weighin: 10, missed: -10, eatPenalty: -5, flagPenalty: -3, weighGain: -10, weighBelowMin: -5, weighLost: 3, weighMinMet: 5, perPercent: 100, treatBonus: 15 },
+  points: { checkin: 4, food: 3, exercise: 5, water: 3, sleep: 2, reflect: 1, task: 2, weighin: 10, missed: -10, eatPenalty: -5, flagPenalty: -3, weighGain: -10, weighMismatch: 10, weighBelowMin: -5, weighLost: 3, weighMinMet: 5, perPercent: 100, treatBonus: 15 },
   water: { target: 8 },
   sleep: { target: 7 },
   steps: { goal: 7500 },
@@ -182,7 +182,7 @@ const portions = (f) => { const x = FOOD_BY_ID[f.foodId]; const n = x ? parseFlo
 const MEAL_SLOT = { Breakfast: 1, "Meal 1": 1, Lunch: 2, "Meal 2": 2, Dinner: 3, "Meal 3": 3 }; // active minutes needed for the Move points (or reach the step goal)
 export const POINTS_VERSION = 2;
 // Bumped with every release. The server (same deploy) reports its version; a phone running an older copy reloads itself.
-export const APP_VERSION = "74";
+export const APP_VERSION = "83";
 
 export const KCAL_PER_KG = 7700;
 
@@ -239,6 +239,7 @@ export function makeEngine(ctx) {
   // [key, icon, label, plural, singular]
   const OFF_PLAN = [["sweets", "🍬", "Sweets", "sweets", "sweet"], ["chocolate", "🍫", "Chocolate", "chocolates", "chocolate"], ["chips", "🍟", "Chips or crisps", "packets of chips", "packet of chips"], ["cooldrink", "🥤", "Cool drink or juice", "cool drinks", "cool drink"], ["biscuits", "🍪", "Biscuits or cake", "biscuits or slices of cake", "biscuit or slice of cake"], ["icecream", "🍦", "Ice cream", "ice creams", "ice cream"], ["takeaway", "🍔", "Takeaway or fast food", "takeaways", "takeaway"]];
   const quickOn = (r, d, kind) => { const q = (r.quick || []).find((x) => x.date === d && x.kind === kind); return q ? q.value : null; };
+  const quickEntry = (r, d, kind) => (r.quick || []).find((x) => x.date === d && x.kind === kind) || null;
   const QUICK_SLEEP = { good: 9, ok: 8, bad: 5 }, QUICK_WATER = { lots: 8, some: 4, little: 1 };
   const sleepOn = (r, d) => (r.sleep || []).find((x) => x.date === d) || (quickOn(r, d, "sleep") ? { date: d, hours: QUICK_SLEEP[quickOn(r, d, "sleep")], quick: true } : null);
   const stepGoal = () => ((ctx.config() || {}).steps || DEFAULT_CONFIG.steps).goal || 7500;
@@ -286,8 +287,8 @@ export function makeEngine(ctx) {
     // The R1 000 prize: of those who lost 3 kg or more, the most kg lost wins (ties: bigger %), official weigh ins only (20 Dec to the final official weigh in on Sat 9 Jan).
     const prizeKg = off && offEnd ? Math.max(0, off.kg - offEnd.kg) : 0, prizePct = prizeKg ? (prizeKg / off.kg) * 100 : 0;
     // Only someone who lost at least 3 kg on official weigh ins can win. If nobody does, nobody wins.
-    const eligible = prizeKg >= FEST_KG - 1e-9;
-    return { prizePct, prizeKg, eligible, base, official: !!off, now, lost, target: base - FEST_KG, pct: Math.min(100, (lost / FEST_KG) * 100), fast, kid: isMinor(r), faster: isFaster(r) || fdays.length > 0, fastDays: fdays.length, todayH, meals: todayH ? mealsForFast(todayH) : 3 };
+    const eligible = prizeKg >= FEST_KG - 1e-9 && (!off || !offEnd || lossTrusted(r, addDays(off.date, 1), offEnd.date)), mismatch = !!(off && offEnd && !lossTrusted(r, addDays(off.date, 1), offEnd.date));
+    return { prizePct, prizeKg, eligible, mismatch, base, official: !!off, now, lost, target: base - FEST_KG, pct: Math.min(100, (lost / FEST_KG) * 100), fast, kid: isMinor(r), faster: isFaster(r) || fdays.length > 0, fastDays: fdays.length, todayH, meals: todayH ? mealsForFast(todayH) : 3 };
   }
   /** Official weight: the latest weight recorded by the administrator at or before d (or the starting weight). */
   const officialWeightOn = (r, d) => { const w = sortByDate(r.weights).filter((x) => x.verified && x.date <= d); return w.length ? w[w.length - 1].kg : startWeight(r); };
@@ -300,6 +301,7 @@ export function makeEngine(ctx) {
     const after = inWeek[inWeek.length - 1].kg;
     const prev = ws.filter((x) => x.date < w0), before = prev.length ? prev[prev.length - 1].kg : startWeight(r);
     if (!before || !after || after >= before) return 0;
+    if (!lossTrusted(r, w0, w1)) return 0; // weight change does not match the logs: no weight prize
     return Math.round(((before - after) / before) * 1000) / 10;
   };
   // Weigh ins someone missed (past weigh days with no official weight since they joined). They stay open until caught up.
@@ -472,6 +474,31 @@ export function makeEngine(ctx) {
     return { meals, kcal, minKcal, onPlan, fruit, provitas, flags, need, fasted: need < MEALS_NEEDED, fastHours: Math.round(fh * 10) / 10, tooLittle: foods.length > 0 && kcal < minKcal, enough: meals >= need && !(kcal < minKcal) };
   }
   /** Result of an official weigh in compared with the previous official weight. Gain −10, no loss or less than the minimum −5 / +3, minimum met +5. */
+  // ⚖️🔍 Does the weight change match what was logged? From 21 Dec 2026 (earlier weigh ins and awards stay as they were).
+  // Between two official weigh ins: a loss of 1 kg (or 1%) or more with food logged on fewer than 60% of days, or a gain of 1 kg or more
+  // while the logs say "on plan" on 80% of days, does not match. Then: no weight prizes for that period, and a points penalty at the weigh in.
+  // The administrator can clear it after checking (illness, medicine, a known reason).
+  const MATCH_FROM = "2026-12-21", MATCH_MIN_COVER = 0.6;
+  function logCover(r, from, to) {
+    let days = 0, logged = 0, onplan = 0;
+    for (let d = addDays(from, 1); d <= to && d <= today(); d = addDays(d, 1)) {
+      if (beforeJoin(r, d)) continue; days++;
+      const food = r.foods.some((x) => x.date === d) || ["breakfast", "lunch", "dinner"].some((k) => quickOn(r, d, k));
+      if (food && dayStatus(r, d).any) { logged++; if (eating(r, d).enough) onplan++; }
+    }
+    return { days, logged, onplan, cover: days ? logged / days : 0 };
+  }
+  function weighMatch(r, d) {
+    if (d < MATCH_FROM || (r.mismatchOk || []).includes(d)) return null;
+    const cur = sortByDate(r.weights).filter((x) => x.verified && x.date === d).pop(); if (!cur) return null;
+    const prev = sortByDate(r.weights).filter((x) => x.verified && x.date < d).pop(); if (!prev) return null;
+    const lost = Math.round((prev.kg - cur.kg) * 10) / 10, c = logCover(r, prev.date, d), f = (n) => n.toFixed(1).replace(".", ",");
+    if (lost >= Math.max(1, prev.kg * 0.01) && c.cover < MATCH_MIN_COVER) return { lost, ...c, why: `Lost ${f(lost)} kg, but food was logged on only ${c.logged} of ${c.days} days` };
+    if (lost <= -1 && c.cover >= 0.8 && c.logged && c.onplan / c.logged >= 0.8) return { lost, ...c, why: `Gained ${f(-lost)} kg while the logs say on plan on ${c.onplan} of ${c.logged} days: food may not all be logged` };
+    return null;
+  }
+  // A weight loss counts for prizes only if every official weigh in in the period matches the logs.
+  const lossTrusted = (r, from, to) => !sortByDate(r.weights).some((x) => x.verified && x.date >= from && x.date <= to && weighMatch(r, x.date));
   function weighResult(r, d) {
     if (d < WEIGH_RESULT_FROM) return null;
     const cur = sortByDate(r.weights).filter((x) => x.verified && x.date === d).pop(); if (!cur || !isWeighDay(d)) return null;
@@ -504,6 +531,11 @@ export function makeEngine(ctx) {
     const sc = scorecard(r, d), pct = sc.max ? Math.max(0, Math.min(100, Math.round((sc.earned / sc.max) * 100))) : 0, tot = dayTotals(r, d);
     const steps = daySteps(r, d), fg = fastGoalOn(r, d), g = glasses(r, d), sl = sleepOn(r, d), wt = dayWaterTarget(r, d), any = dayStatus(r, d).any;
     const t = DAY_TITLES.find((x) => pct >= x[0]), run = any ? runTo(r, d) : 0;
+    // Fruit and vegetables from plate pictures (under 18s) and from the food log (adults).
+    const qi = (r.quick || []).filter((x) => x.date === d && x.items), grp = (k) => (JUNIOR_FOOD[k] || [])[6], cat = (f) => (FOOD_BY_ID[f.foodId] || {}).cat, fl = r.foods.filter((f) => f.date === d);
+    const vegMeals = new Set([...qi.filter((x) => Object.keys(x.items).some((k) => grp(k) === "veg")).map((x) => x.kind), ...fl.filter((f) => cat(f) === "Vegetables" || (f.foodId || "").startsWith("p_veg")).map((f) => f.meal || f.time)]).size;
+    const colours = new Set([...qi.flatMap((x) => Object.keys(x.items).filter((k) => grp(k) === "veg" || grp(k) === "fruit")), ...fl.filter((f) => ["Vegetables", "Fruit"].includes(cat(f))).map((f) => f.foodId)]).size;
+    const green = vegMeals >= 2, rainbow = colours >= 4;
     const gap = any && [1, 2, 3].every((k) => { const x = addDays(d, -k); return !beforeJoin(r, x) && !dayStatus(r, x).any; });
     // [emoji, name, artwork]. Streak badges are earned on the milestone day (7, 14, 21… and 30, 60, 90…), so "times earned" is honest.
     const badges = [
@@ -514,6 +546,8 @@ export function makeEngine(ctx) {
       sc.taskDone && ["🪞", "Promise Keeper", "promise-keeper"],
       (r.urges || []).some((x) => x.date === d && x.won) && ["🧘", "Zen Master", "zen-master"],
       gap && ["🦋", "Comeback Butterfly", "comeback-butterfly"],
+      green && ["🥦", "Green Machine", "green-machine"],
+      rainbow && ["🌈", "Rainbow Plate", "rainbow-plate"],
       run >= 30 && run % 30 === 0 ? ["💎", "Diamond Discipline", "diamond-discipline"] : run >= 7 && run % 7 === 0 && ["🤫", "Silent Warrior", "silent-warrior"],
     ].filter(Boolean);
     return { d, pct, any, run, earned: sc.earned, max: sc.max, emoji: t[1], title: t[2], line: t[3], art: t[4], badges, eaten: tot.eaten, burned: tot.burned, steps, glasses: g, waterGoal: wt, litres: Math.round(g * 0.25 * 10) / 10, sleep: sl ? sl.hours : null, fast: fg, minutes: activeMinutes(r, d),
@@ -636,6 +670,8 @@ export function makeEngine(ctx) {
       { k: "water", icon: "glass", label: "Drink water", how: dayWaterTarget(r, d) < waterTarget() ? `Dry fast day: ${dayWaterTarget(r, d)} glasses in your eating window` : `${waterTarget()} glasses of 250 ml (${(waterTarget() * 0.25).toString().replace(".", ",")} litres)`, pts: p.water, done: st.waterGoal, progress: st.glasses && !st.waterGoal ? `${st.glasses} of ${dayWaterTarget(r, d)}` : "" },
       { k: "sleep", icon: "🌙", label: "Sleep well", how: `${sleepTarget(r)} hours or more`, pts: p.sleep, done: st.sleepGoal },
       { k: "journal", icon: "📓", label: "Journal", how: "Tick what you did today", pts: p.reflect, done: st.reflect },
+      // Under 18s: one point for showing the plate in pictures for every meal eaten (2 meals or more). Starts 21 Dec 2026; earlier days unchanged.
+      eat.quick && isMinor(r) && d >= "2026-12-21" && (() => { const ms = (r.quick || []).filter((x) => x.date === d && ["breakfast", "lunch", "dinner"].includes(x.kind) && x.value !== "skip"); return { k: "plate", icon: "📸", label: "Honest plate", how: "Tap pictures of what you ate at every meal", pts: 1, done: ms.length >= 2 && ms.every((x) => x.items && Object.keys(x.items).length) }; })(),
     ];
     for (let i = items.length - 1; i >= 0; i--) if (!items[i]) items.splice(i, 1);
     const link = TASK_LINK[dow(d)];
@@ -645,6 +681,7 @@ export function makeEngine(ctx) {
     } else items.push({ k: "task", icon: "🎯", label: "Daily challenge", how: taskFor(d, S().start), pts: p.task, done: st.task });
     if (isWeighDay(d)) items.push({ k: "weighin", icon: "⚖️", label: "Official weigh in", how: "Recorded by the administrator", pts: p.weighin, done: st.wtv, adminOnly: true });
     const wr = weighResult(r, d); if (wr) items.push({ k: "wresult", icon: wr.pts > 0 ? "📉" : "📈", label: wr.label, how: wr.how, pts: wr.pts, done: true, adminOnly: true, penalty: wr.pts < 0, bonus: wr.pts > 0 });
+    { const wm = isWeighDay(d) && weighMatch(r, d); if (wm) items.push({ k: "wmatch", icon: "🔍", label: "Weight does not match the logs", how: `${wm.why}. No weight prizes this time.`, pts: -(P().weighMismatch ?? 10), done: true, adminOnly: true, penalty: true }); }
     // Starving or skipping meals costs points once the day is over (only from the rule date, never on days with nothing logged: those are missed days).
     if (ruleOn && d < today() && st.any && !eat.enough) items.push({ k: "eat", icon: "⚠️", label: eat.meals < (eat.need || MEALS_NEEDED) ? "Skipped meals" : "Too little food", how: eat.meals < (eat.need || MEALS_NEEDED) ? `Only ${eat.meals} of ${eat.need || MEALS_NEEDED} meals logged` : `Only ${eat.kcal} kcal: starving slows progress and harms health`, pts: p.eatPenalty, done: true, penalty: true });
     // Bad habit flags (no points): e.g. more than the daily fruit allowance.
@@ -918,7 +955,7 @@ export function makeEngine(ctx) {
 
   return {
     weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate, planRate,
-    badgeHistory, mastery, COIN_LEVELS, coinsOn, coinLevel, bank, passport, PILLARS, pillars, weekWrap, monthWrap, WEEK_TITLES, dayWrap, festDrop, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, beforeJoin, challengeWeeks, currentWeek, challengeMonths, weeks, treats, score, periodScore,
+    weighMatch, logCover, lossTrusted, quickEntry, badgeHistory, mastery, COIN_LEVELS, coinsOn, coinLevel, bank, passport, PILLARS, pillars, weekWrap, monthWrap, WEEK_TITLES, dayWrap, festDrop, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, beforeJoin, challengeWeeks, currentWeek, challengeMonths, weeks, treats, score, periodScore,
     bestStreak, challengeDay, computeAll, weekLoss, QUICK, quickOn, QUICK_MEALS, OFF_PLAN, fastsOn, fastDone, activeFast, isFaster, fastHoursOn, struggling, fastGoalOn, windowFor, nags, missedWeighIns, P, T, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn,
   };
 }
@@ -946,6 +983,95 @@ export const BADGES = {
 };
 
 // Fields of a summary that reveal health information; removed before sharing with other participants.
+// Junior plate picker (public/foods/*.svg). [key, name, unit, units, portion, meals it is common at]
+// "portion" is a rough share of one child sized serving, only used to ask "was that really enough?". Vegetables, salad and water count 0.
+export const JUNIOR_FOODS = [
+  // Breakfast and starches
+  ["bread", "Bread", "slice", "slices", 1.25, "bls", "starch"], ["provitas", "Provitas", "cracker", "crackers", 0.3, "bls", "starch"], ["futurelife", "Future Life", "bowl", "bowls", 1, "b", "starch"],
+  ["weetbix", "Weet-Bix", "biscuit", "biscuits", 0.6, "b", "starch"], ["oats", "Oats porridge", "bowl", "bowls", 1, "b", "starch"], ["cereal", "Cereal", "bowl", "bowls", 1, "b", "starch"],
+  ["muesli", "Muesli", "bowl", "bowls", 1, "b", "starch"], ["yoghurtmuesli", "Yoghurt and muesli", "cup", "cups", 1, "bs", "starch"], ["sandwich", "Sandwich", "sandwich", "sandwiches", 1.5, "l", "starch"],
+  ["pap", "Pap", "scoop", "scoops", 1, "bld", "starch"], ["rice", "Rice", "scoop", "scoops", 1, "ld", "starch"], ["pasta", "Pasta", "scoop", "scoops", 1, "ld", "starch"],
+  ["potato", "Potato", "potato", "potatoes", 0.8, "ld", "starch"], ["butternut", "Butternut or pumpkin", "scoop", "scoops", 0.3, "ld", "veg"],
+  // Protein (the plan's lean proteins first)
+  ["plan_chicken", "Plan plate: chicken and veg", "plate", "plates", 1.1, "ld", "protein"], ["plan_fish", "Plan plate: fish and veg", "plate", "plates", 1, "ld", "protein"],
+  ["plan_beef", "Plan plate: beef and veg", "plate", "plates", 1.2, "ld", "protein"], ["plan_mince", "Plan plate: mince and veg", "plate", "plates", 1.2, "ld", "protein"],
+  ["plan_egg", "Plan plate: eggs and veg", "plate", "plates", 1, "bld", "protein"], ["plan_tuna", "Plan plate: tuna and veg", "plate", "plates", 1, "ld", "protein"],
+  ["plan_cottage", "Plan plate: cottage cheese and salad", "plate", "plates", 0.9, "bld", "protein"],
+  ["planplate", "Plan plate (protein and veg)", "plate", "plates", 1.2, "ld", "protein", "hidden"], ["eggs", "Eggs", "egg", "eggs", 0.5, "bl", "protein"], ["chickenfillet", "Chicken fillet (breast)", "fillet", "fillets", 0.9, "ld", "protein"], ["chicken", "Chicken (normal piece)", "piece", "pieces", 1, "ld", "protein"],
+  ["fish", "Fish (hake, grilled)", "piece", "pieces", 0.8, "ld", "protein"], ["friedfish", "Fried fish", "piece", "pieces", 1.3, "ld", "protein"], ["pilchards", "Pilchards", "scoop", "scoops", 0.7, "ld", "protein"], ["fishfingers", "Fish fingers", "finger", "fingers", 0.4, "ld", "protein"], ["tuna", "Tuna", "tin", "tins", 0.8, "ld", "protein"], ["meat", "Mince", "scoop", "scoops", 1, "ld", "protein"], ["steak", "Steak", "steak", "steaks", 1.3, "ld", "protein"], ["braai", "Braai meat (chops, steak)", "piece", "pieces", 1.5, "ld", "protein"], ["boerewors", "Boerewors", "piece", "pieces", 1.2, "ld", "protein"], ["goulash", "Beef goulash", "scoop", "scoops", 1, "ld", "protein"],
+  ["cottage", "Cottage cheese", "scoop", "scoops", 0.5, "bls", "protein"], ["beans", "Beans", "scoop", "scoops", 0.5, "ld", "protein"], ["polony", "Polony or viennas", "piece", "pieces", 0.5, "l", "protein"],
+  ["cheese", "Cheese", "slice", "slices", 0.4, "bls", "protein"], ["yoghurtplain", "Plain yoghurt", "tub", "tubs", 0.4, "bs", "protein"], ["yoghurt", "Normal (flavoured) yoghurt", "tub", "tubs", 0.6, "bs", "protein"], ["milk", "Milk", "glass", "glasses", 0.5, "bs", "drinks"],
+  // Vegetables (count 0: eat as many as you like)
+  ["veggies", "Mixed vegetables", "scoop", "scoops", 0, "ld", "veg"], ["salad", "Salad", "bowl", "bowls", 0, "ld", "veg"], ["spinach", "Spinach or morogo", "scoop", "scoops", 0, "ld", "veg"],
+  ["broccoli", "Broccoli", "scoop", "scoops", 0, "ld", "veg"], ["carrots", "Carrots", "scoop", "scoops", 0, "lds", "veg"], ["cabbage", "Cabbage", "scoop", "scoops", 0, "ld", "veg"],
+  ["greenbeans", "Green beans", "scoop", "scoops", 0, "ld", "veg"], ["cauliflower", "Cauliflower", "scoop", "scoops", 0, "ld", "veg"], ["tomato", "Tomato", "tomato", "tomatoes", 0, "lds", "veg"], ["tomatoonion", "Tomato and onion", "scoop", "scoops", 0, "bld", "veg"],
+  ["cucumber", "Cucumber", "piece", "pieces", 0, "lds", "veg"], ["mushrooms", "Mushrooms", "scoop", "scoops", 0, "ld", "veg"],
+  // Fruit
+  ["apple", "Apple", "apple", "apples", 0.2, "bls", "fruit"], ["banana", "Banana", "banana", "bananas", 0.25, "bs", "fruit"], ["orange", "Orange", "orange", "oranges", 0.2, "bls", "fruit"],
+  ["naartjie", "Naartjie", "naartjie", "naartjies", 0.2, "bls", "fruit"], ["mango", "Mango", "mango", "mangoes", 0.2, "bls", "fruit"], ["papaya", "Papaya (pawpaw)", "slice", "slices", 0.2, "bls", "fruit"],
+  ["grapes", "Grapes", "handful", "handfuls", 0.2, "ls", "fruit"], ["watermelon", "Watermelon", "slice", "slices", 0.2, "ls", "fruit"], ["melon", "Melon (spanspek)", "slice", "slices", 0.2, "bls", "fruit"],
+  ["pear", "Pear", "pear", "pears", 0.2, "ls", "fruit"], ["strawberries", "Strawberries", "handful", "handfuls", 0.2, "bs", "fruit"], ["kiwi", "Kiwi", "kiwi", "kiwis", 0.2, "bs", "fruit"],
+  // Spreads and extras
+  ["peanutbutter", "Peanut butter", "spoon", "spoons", 0.5, "bls", "spreads"], ["nutella", "Nutella", "spoon", "spoons", 0.6, "bs", "spreads"], ["jam", "Jam", "spoon", "spoons", 0.4, "bs", "spreads"],
+  ["butter", "Butter or margarine", "spoon", "spoons", 0.4, "bls", "spreads"], ["mayonnaise", "Mayonnaise", "spoon", "spoons", 0.5, "ld", "spreads"],
+  // Drinks
+  ["water", "Water", "glass", "glasses", 0, "blds", "drinks"], ["juice", "Juice", "glass", "glasses", 0.7, "bls", "drinks"], ["rooibos", "Rooibos tea", "cup", "cups", 0, "blds", "drinks"], ["energydrink", "Energy drink", "can", "cans", 1, "blds", "treats"],
+  // Takeaways and treats
+  ["vetkoek", "Vetkoek or amagwinya", "piece", "pieces", 2, "ls", "takeaways"], ["chips", "Chips (fries)", "portion", "portions", 2, "ld", "takeaways"], ["pizza", "Pizza", "slice", "slices", 1.5, "ld", "takeaways"],
+  ["burger", "Burger", "burger", "burgers", 2.5, "ld", "takeaways"], ["gum", "Chewing gum", "piece", "pieces", 0, "blds", "treats"],
+  // Medicine and vitamins (count 0; the parent is told so they can check an adult gave it)
+  ["coughsyrup", "Benylin (cough syrup)", "spoon", "spoons", 0, "blds", "meds"], ["painsyrup", "Panado (pain syrup)", "spoon", "spoons", 0, "blds", "meds"],
+  ["emulsion", "Scott's Emulsion", "spoon", "spoons", 0, "blds", "meds"], ["vitamins", "Centrum (vitamins)", "tablet", "tablets", 0, "blds", "meds"],
+  ["vitaminc", "Vitamin C drink", "glass", "glasses", 0, "blds", "meds"],
+  // v81: more South African foods (children and adults). "adult" = shown to adults only.
+  ["brownbread", "Brown bread", "slice", "slices", 1.2, "bls", "starch"], ["chapati", "Chapati or roti", "chapati", "chapatis", 1.5, "ld", "starch"], ["roll", "Bread roll", "roll", "rolls", 1.6, "bl", "starch"],
+  ["softpap", "Soft porridge (motogo)", "bowl", "bowls", 0.8, "b", "starch"], ["samp", "Samp", "scoop", "scoops", 1, "ld", "starch"], ["sampbeans", "Samp and beans", "scoop", "scoops", 1.1, "ld", "starch"],
+  ["mealie", "Mealie (corn on the cob)", "mealie", "mealies", 0.6, "lds", "starch"], ["sweetpotato", "Sweet potato", "sweet potato", "sweet potatoes", 0.7, "ld", "starch"], ["mash", "Mashed potato", "scoop", "scoops", 1, "ld", "starch"],
+  ["dumpling", "Dumpling (ujeqe)", "slice", "slices", 1.2, "ld", "starch"], ["rusk", "Rusk", "rusk", "rusks", 0.8, "bs", "starch"], ["macaroni", "Macaroni and cheese", "scoop", "scoops", 1.6, "ld", "starch"],
+  ["spagbol", "Spaghetti bolognese", "plate", "plates", 2, "ld", "starch"], ["potatosalad", "Potato salad", "scoop", "scoops", 0.8, "ld", "starch"],
+  ["friedegg", "Fried egg", "egg", "eggs", 0.5, "bl", "protein"], ["scrambled", "Scrambled eggs (2 eggs)", "scoop", "scoops", 1, "bl", "protein"], ["friedchicken", "Fried chicken", "piece", "pieces", 1.5, "ld", "protein"],
+  ["chickenstew", "Chicken stew or curry", "scoop", "scoops", 1.2, "ld", "protein"], ["wings", "Chicken wings", "wing", "wings", 0.4, "ld", "protein"], ["nuggets", "Chicken nuggets", "nugget", "nuggets", 0.25, "ld", "protein"],
+  ["livers", "Chicken livers", "scoop", "scoops", 0.8, "ld", "protein"], ["beefstew", "Beef stew or curry", "scoop", "scoops", 1.2, "ld", "protein"], ["lambchop", "Lamb chop", "chop", "chops", 1.2, "ld", "protein"],
+  ["porkchop", "Pork chop", "chop", "chops", 1.2, "ld", "protein"], ["mogodu", "Mogodu (tripe)", "scoop", "scoops", 1, "ld", "protein"], ["sugarbeans", "Sugar beans", "scoop", "scoops", 0.6, "ld", "protein"],
+  ["lentils", "Lentils", "scoop", "scoops", 0.6, "ld", "protein"], ["vienna", "Viennas", "vienna", "viennas", 0.5, "bl", "protein"], ["bacon", "Bacon", "rasher", "rashers", 0.25, "b", "protein"],
+  ["biltong", "Biltong", "handful", "handfuls", 0.5, "s", "protein"], ["amasi", "Amasi (maas)", "glass", "glasses", 0.6, "bs", "drinks"],
+  ["chakalaka", "Chakalaka", "scoop", "scoops", 0, "ld", "veg"], ["coleslaw", "Coleslaw", "scoop", "scoops", 0.5, "ld", "veg"], ["beetroot", "Beetroot salad", "scoop", "scoops", 0, "ld", "veg"],
+  ["peas", "Green peas", "scoop", "scoops", 0, "ld", "veg"], ["sweetcorn", "Sweetcorn", "scoop", "scoops", 0.3, "ld", "veg"], ["pumpkin", "Pumpkin (sweet)", "scoop", "scoops", 0.5, "ld", "veg"],
+  ["avocado", "Avocado", "half", "halves", 0.4, "bls", "veg"],
+  ["pineapple", "Pineapple", "cup", "cups", 0.2, "bls", "fruit"], ["peach", "Peach", "peach", "peaches", 0.2, "bls", "fruit"], ["guava", "Guava", "guava", "guavas", 0.2, "bls", "fruit"],
+  ["litchis", "Litchis", "handful", "handfuls", 0.2, "ls", "fruit"], ["plum", "Plum", "plum", "plums", 0.2, "bls", "fruit"], ["nectarine", "Nectarine", "nectarine", "nectarines", 0.2, "bls", "fruit"],
+  ["driedfruit", "Dried fruit", "handful", "handfuls", 0.3, "s", "fruit"],
+  ["oil", "Cooking oil", "spoon", "spoons", 0.5, "ld", "spreads"], ["sugar", "Sugar", "teaspoon", "teaspoons", 0.2, "bls", "spreads"], ["tomsauce", "Tomato sauce", "spoon", "spoons", 0.1, "ld", "spreads"],
+  ["atchar", "Atchar", "spoon", "spoons", 0.3, "ld", "spreads"], ["honey", "Honey", "teaspoon", "teaspoons", 0.2, "bs", "spreads"], ["gravy", "Gravy", "spoon", "spoons", 0.2, "ld", "spreads"],
+  ["teasugar", "Tea with milk and sugar", "cup", "cups", 0.3, "bs", "drinks"], ["coffeesugar", "Coffee with milk and sugar", "cup", "cups", 0.3, "bs", "drinks", "adult"], ["fizzy", "Fizzy drink (can)", "can", "cans", 1, "ls", "treats"],
+  ["dietfizzy", "Diet or zero fizzy drink", "can", "cans", 0, "ls", "drinks"], ["mageu", "Mageu (500 ml)", "bottle", "bottles", 1.2, "bs", "drinks"], ["hotchoc", "Hot chocolate", "mug", "mugs", 0.8, "bs", "drinks"],
+  ["smoothie", "Smoothie", "glass", "glasses", 1, "bs", "drinks"], ["beer", "Beer", "bottle", "bottles", 0, "ds", "drinks", "adult"], ["wine", "Wine", "glass", "glasses", 0, "ds", "drinks", "adult"],
+  ["cider", "Cider (alcohol)", "bottle", "bottles", 0, "ds", "drinks", "adult"], ["acvwater", "Apple cider vinegar in water", "glass", "glasses", 0, "bld", "drinks"], ["spirits", "Spirits (tot)", "tot", "tots", 0, "ds", "drinks", "adult"],
+  ["gatsby", "Gatsby (quarter)", "quarter", "quarters", 5, "ld", "takeaways"], ["hotdog", "Hot dog", "hot dog", "hot dogs", 2, "ld", "takeaways"], ["kota", "Kota", "kota", "kotas", 5, "ld", "takeaways"], ["bunny", "Bunny chow (quarter)", "bunny", "bunnies", 4.5, "ld", "takeaways"],
+  ["worsroll", "Wors roll", "roll", "rolls", 2.2, "ld", "takeaways"], ["wrap", "Chicken wrap", "wrap", "wraps", 2.2, "l", "takeaways"], ["pie", "Pie", "pie", "pies", 2.2, "ls", "takeaways"],
+  ["samoosa", "Samoosa", "samoosa", "samoosas", 0.6, "ls", "takeaways"], ["sausageroll", "Sausage roll", "roll", "rolls", 1.5, "ls", "takeaways"], ["toastie", "Toasted sandwich", "toastie", "toasties", 1.9, "bl", "takeaways"],
+  ["crisps", "Crisps (small packet)", "packet", "packets", 1, "ls", "treats"], ["chocbar", "Chocolate bar", "bar", "bars", 1.2, "s", "treats"], ["biscuits", "Marie biscuits", "biscuit", "biscuits", 0.2, "s", "treats"],
+  ["cookies", "Chocolate chip biscuits", "biscuit", "biscuits", 0.4, "s", "treats"], ["muffin", "Muffin", "muffin", "muffins", 2, "bs", "treats"], ["doughnut", "Doughnut", "doughnut", "doughnuts", 1.3, "s", "treats"],
+  ["koeksister", "Koeksister", "koeksister", "koeksisters", 1.1, "s", "treats"], ["cake", "Cake", "slice", "slices", 1.7, "s", "treats"], ["icecream", "Ice cream", "scoop", "scoops", 0.7, "s", "treats"],
+  ["popcorn", "Popcorn", "bowl", "bowls", 0.3, "s", "treats"], ["peanuts", "Peanuts or nuts", "handful", "handfuls", 0.9, "s", "treats"], ["sweets", "Sweets", "handful", "handfuls", 0.5, "s", "treats"],
+];
+export const JUNIOR_FOOD_GROUPS = [["usual", "⭐ Usual"], ["protein", "🍗 Protein"], ["starch", "🍞 Starch"], ["veg", "🥦 Veggies"], ["fruit", "🍎 Fruit"], ["spreads", "🥜 Spreads"], ["drinks", "🥤 Drinks"], ["takeaways", "🥡 Takeaways"], ["treats", "🍩 Treats"], ["meds", "💊 Medicine and vitamins"]];
+export const JUNIOR_FOOD = Object.fromEntries(JUNIOR_FOODS.map((f) => [f[0], f]));
+const PLATE_LIMIT = { breakfast: 3.4, lunch: 3.8, dinner: 4.2, snack: 1.2 };
+// Was the plate really "enough"? Returns { total, limit, ask: "much"|"ok"|null, why }.
+export function plateCheck(meal, value, items) {
+  const list = Object.entries(items || {}).filter(([k, n]) => JUNIOR_FOOD[k] && n > 0), limit = PLATE_LIMIT[meal] || 3;
+  const total = Math.round(list.reduce((s, [k, n]) => s + JUNIOR_FOOD[k][4] * n, 0) * 10) / 10, kinds = list.filter(([k]) => JUNIOR_FOOD[k][4] > 0).length;
+  const OF = ["slice", "slices", "scoop", "scoops", "bowl", "bowls", "glass", "glasses", "piece", "pieces", "spoon", "spoons", "cracker", "crackers", "tub", "tubs", "portion", "portions", "biscuit", "biscuits", "cup", "cups", "can", "cans", "tin", "tins", "handful", "handfuls", "finger", "fingers", "fillet", "fillets", "tablet", "tablets"];
+  const say = (k, n) => { const f = JUNIOR_FOOD[k], u = n === 1 ? f[2] : f[3];
+    if (k.startsWith("plan_")) return `${n} plan plate${n === 1 ? "" : "s"} (${f[1].split(": ")[1]})`;
+    return `${n} ${u}${OF.includes(u) ? " of " + (["nutella", "provitas", "weetbix", "futurelife"].includes(k) ? f[1] : f[1].toLowerCase()) : ""}`; };
+  const top = list.filter(([k]) => JUNIOR_FOOD[k][4] > 0).sort((a, b) => JUNIOR_FOOD[b[0]][4] * b[1] - JUNIOR_FOOD[a[0]][4] * a[1]).slice(0, 3).map(([k, n]) => say(k, n));
+  const why = top.join(", ");
+  if ((value === "ok" || value === "little") && (total > limit || kinds >= 5)) return { total, limit, ask: "much", why };
+  if (value === "little" && total >= limit * 0.75) return { total, limit, ask: "ok", why };
+  return { total, limit, ask: null, why };
+}
 // Badge artwork (public/badges/*.webp). Daily titles by share of daily goals; special badges any day.
 export const BADGE_ART = {
   "crown-day": { name: "Crown Day", kind: "day", desc: "You showed up like royalty!", how: "Reach 90% or more of your daily goals." },
@@ -963,6 +1089,8 @@ export const BADGE_ART = {
   "comeback-butterfly": { name: "Comeback Butterfly", kind: "special", desc: "You came back. That is strength.", how: "Check in after 3 or more days away." },
   "silent-warrior": { name: "Silent Warrior", kind: "special", desc: "Seven days of quiet consistency.", how: "Check in 7 days in a row (earned again at 14, 21…)." },
   "diamond-discipline": { name: "Diamond Discipline", kind: "special", desc: "Thirty days. Unbreakable.", how: "Check in 30 days in a row (earned again at 60, 90…)." },
+  "green-machine": { name: "Green Machine", kind: "special", ext: "svg", desc: "Vegetables on your plate, again and again.", how: "Eat vegetables at two meals in one day (tap them in your plate pictures or log them)." },
+  "rainbow-plate": { name: "Rainbow Plate", kind: "special", ext: "svg", desc: "A rainbow of colour in one day.", how: "Eat 4 or more different fruits and vegetables in one day." },
 };
 export const PRIVATE_FIELDS = ["sw", "cw", "lostKg", "pct", "pctSafe", "goal", "rewards", "tooFast", "weightPts", "minor", "habits", "official"];
 // Fields that would give away the final results; hidden from everyone until the Grand Finale reveal.

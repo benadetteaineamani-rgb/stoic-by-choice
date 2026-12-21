@@ -170,6 +170,41 @@ const RAW = [
   ["honey", "Honey", "1 teaspoon", 21, "Extras"],
   ["jam", "Jam", "1 tablespoon", 55, "Extras"],
   ["peanutbutter", "Peanut butter", "1 tablespoon", 95, "Extras"],
+  // ── Picture plate servings (v81): one picture = one of these servings. USDA FoodData Central and SA food composition values.
+  ["yoghurtmuesli", "Yoghurt with muesli", "1 cup (175 g yoghurt, 30 g muesli)", 235, "Dairy"],
+  ["chickenfillet", "Chicken breast fillet, grilled, no skin", "1 fillet (120 g cooked)", 200, "Protein"],
+  ["chickenpiece", "Chicken piece (thigh or drumstick, skin on), cooked", "1 piece", 180, "Protein"],
+  ["hakegrilled", "Hake, grilled or baked", "1 piece (150 g cooked)", 160, "Protein"],
+  ["fishfinger", "Fish finger, oven baked", "1 finger (28 g)", 65, "Protein"],
+  ["mincesauce", "Mince with onion and tomato", "1 scoop (150 g)", 270, "Protein"],
+  ["cottagecheese", "Cottage cheese, low fat", "½ cup (115 g)", 95, "Dairy"],
+  ["cheeseslice", "Cheese slice", "1 slice (20 g)", 75, "Dairy"],
+  ["wing", "Chicken wing, with skin, grilled or roasted", "1 wing", 100, "Protein"],
+  ["nugget", "Chicken nugget", "1 nugget (18 g)", 50, "Protein"],
+  ["macaroni", "Macaroni and cheese", "1 cup (200 g)", 390, "Starches"],
+  ["mixedveg", "Mixed vegetables, cooked", "½ cup (80 g)", 50, "Vegetables"],
+  ["broccolicooked", "Broccoli, cooked", "½ cup (80 g)", 28, "Vegetables"],
+  ["cabbagecooked", "Cabbage, cooked, no oil", "½ cup (75 g)", 17, "Vegetables"],
+  ["cauliflowercooked", "Cauliflower, cooked", "½ cup (60 g)", 14, "Vegetables"],
+  ["tomatowhole", "Tomato", "1 medium (120 g)", 22, "Vegetables"],
+  ["tomatoonion", "Tomato and onion, cooked with a little oil", "½ cup", 70, "Vegetables"],
+  ["cucumberpiece", "Cucumber", "¼ cucumber (75 g)", 11, "Vegetables"],
+  ["mushroomscooked", "Mushrooms, cooked, no butter", "½ cup (78 g)", 22, "Vegetables"],
+  ["peas", "Green peas, cooked", "½ cup (80 g)", 62, "Vegetables"],
+  ["sweetcorn", "Sweetcorn", "½ cup (80 g)", 70, "Vegetables"],
+  ["mangowhole", "Mango", "1 medium (200 g flesh)", 120, "Fruit"],
+  ["pawpawslice", "Pawpaw (papaya)", "1 slice (150 g)", 65, "Fruit"],
+  ["grapeshandful", "Grapes", "1 handful (80 g)", 55, "Fruit"],
+  ["watermelonslice", "Watermelon", "1 slice (280 g)", 85, "Fruit"],
+  ["melonslice", "Melon (spanspek)", "1 slice (150 g)", 50, "Fruit"],
+  ["strawhandful", "Strawberries", "1 handful (100 g)", 32, "Fruit"],
+  ["kiwione", "Kiwi fruit", "1 (75 g)", 45, "Fruit"],
+  ["plum", "Plum", "1 (65 g)", 30, "Fruit"],
+  ["nutella", "Chocolate spread (Nutella)", "1 tablespoon (19 g)", 100, "Extras"],
+  ["hotdog", "Hot dog (vienna in a roll with sauce)", "1", 300, "Takeaways"],
+  // Gatsby: a quarter of a long roll (about 120 g bread, 300 kcal), slap chips (about 200 g, 500 kcal), polony or steak (about 180 kcal) and sauce (about 120 kcal).
+  ["gatsby", "Gatsby, quarter (roll with chips, meat and sauce)", "¼ Gatsby", 1100, "Takeaways"],
+  ["scotts", "Scott's Emulsion", "1 dose (10 ml)", 30, "Supplements"],
   // ── Eating plan foods (weighed). kcal is per 100 g or 100 ml; the app asks for the exact weight.
   // Raw weights, per USDA FoodData Central and SA product labels.
   ["p_chicken", "Chicken breast, raw, no skin (plan)", "per 100 g raw", 120, "Eating plan", { u: "g", d: 120 }],
@@ -297,4 +332,41 @@ export function searchFoods(q, limit = 8) {
     if (!words.every((w) => n.includes(w))) return null;
     return { f, s: n.startsWith(q) ? 0 : n.includes(" " + q) ? 1 : 2 };
   }).filter(Boolean).sort((a, b) => a.s - b.s || a.f.name.length - b.f.name.length).slice(0, limit).map((x) => x.f);
+}
+
+// Picture plate (v81): each picture is logged as these foods, so the server applies the standard calories.
+// key: [[foodId, servings or grams for weighed foods], ...]. Pictures not listed here (water) are not offered to adults.
+export const PIC_FOODS = {
+  bread: [["whitebread", 1]], brownbread: [["brownbread", 1]], provitas: [["provita", 1]], futurelife: [["futurelife", 1]], weetbix: [["weetbix", 0.5]], oats: [["oats", 1]], cereal: [["cornflakes", 1]],
+  muesli: [["muesli", 1]], yoghurtmuesli: [["yoghurtmuesli", 1]], sandwich: [["sandwich", 1]], pap: [["pap", 1]], softpap: [["softpap", 1]], rice: [["rice", 1]], pasta: [["pasta", 1]], potato: [["potato", 1]],
+  chapati: [["roti", 1]], roll: [["roll", 1]], samp: [["samp", 1]], sampbeans: [["sampbeans", 1]], mealie: [["mealie", 1]], sweetpotato: [["sweetpotato", 1]], mash: [["mash", 1]], dumpling: [["dumpling", 1]],
+  rusk: [["rusk", 1]], macaroni: [["macaroni", 1]], spagbol: [["spagbol", 1]], potatosalad: [["potatosalad", 1]],
+  plan_chicken: [["p_chicken", 120], ["p_veg", 150]], plan_fish: [["p_hake", 150], ["p_veg", 150]], plan_beef: [["p_beef", 110], ["p_veg", 150]], plan_mince: [["p_mince", 110], ["p_veg", 150]],
+  plan_egg: [["egg", 2], ["p_veg", 150]], plan_tuna: [["p_tuna", 105], ["p_veg", 150]], plan_cottage: [["p_cottage", 100], ["p_veg", 150]],
+  eggs: [["egg", 1]], friedegg: [["friedegg", 1]], scrambled: [["scrambled", 1]], chickenfillet: [["chickenfillet", 1]], chicken: [["chickenpiece", 1]], friedchicken: [["friedchicken", 1]], chickenstew: [["chickenstew", 1]],
+  wings: [["wing", 1]], nuggets: [["nugget", 1]], livers: [["livers", 1]], fish: [["hakegrilled", 1]], friedfish: [["friedfish", 1]], pilchards: [["pilchards", 0.5]], fishfingers: [["fishfinger", 1]], tuna: [["p_tuna", 120]],
+  meat: [["mincesauce", 1]], steak: [["steak", 1]], braai: [["lambchop", 1]], lambchop: [["lambchop", 1]], porkchop: [["porkchop", 1]], boerewors: [["boerewors", 1]], goulash: [["goulash", 250]], beefstew: [["beefstew", 1]], mogodu: [["mogodu", 1]],
+  cottage: [["cottagecheese", 1]], beans: [["bakedbeans", 0.5]], sugarbeans: [["sugarbeans", 1]], lentils: [["lentils", 1]], polony: [["polony", 0.5]], vienna: [["vienna", 0.5]], bacon: [["bacon", 0.5]], biltong: [["biltong", 1]],
+  cheese: [["cheeseslice", 1]], yoghurtplain: [["yoghurtplain", 1]], yoghurt: [["yoghurtfruit", 1]], milk: [["milklow", 1]], amasi: [["amasi", 1]],
+  veggies: [["mixedveg", 1]], salad: [["salad", 1]], spinach: [["morogo", 1]], broccoli: [["broccolicooked", 1]], carrots: [["carrots", 1]], cabbage: [["cabbagecooked", 1]], greenbeans: [["greenbeans", 1]], cauliflower: [["cauliflowercooked", 1]],
+  tomato: [["tomatowhole", 1]], tomatoonion: [["tomatoonion", 1]], cucumber: [["cucumberpiece", 1]], mushrooms: [["mushroomscooked", 1]], butternut: [["butternut", 1]], pumpkin: [["pumpkinsweet", 1]],
+  chakalaka: [["chakalaka", 1]], coleslaw: [["coleslaw", 1]], beetroot: [["beetroot", 1]], peas: [["peas", 1]], sweetcorn: [["sweetcorn", 1]], avocado: [["avocado", 1]],
+  apple: [["apple", 1]], banana: [["banana", 1]], orange: [["orange", 1]], naartjie: [["naartjie", 1]], mango: [["mangowhole", 1]], papaya: [["pawpawslice", 1]], grapes: [["grapeshandful", 1]], watermelon: [["watermelonslice", 1]],
+  melon: [["melonslice", 1]], pear: [["pear", 1]], strawberries: [["strawhandful", 1]], kiwi: [["kiwione", 1]], pineapple: [["pineapple", 1]], peach: [["peach", 1]], guava: [["guava", 1]], litchis: [["litchis", 1]], plum: [["plum", 1]],
+  nectarine: [["nectarine", 1]], driedfruit: [["driedfruit", 1]],
+  peanutbutter: [["peanutbutter", 1]], nutella: [["nutella", 1]], jam: [["jam", 1]], butter: [["butter", 1]], mayonnaise: [["mayo", 1]], oil: [["oil", 1]], sugar: [["sugar", 1]], tomsauce: [["tomsauce", 1]], atchar: [["atchar", 1]], honey: [["honey", 1]], gravy: [["gravy", 1]],
+  juice: [["juice", 1]], rooibos: [["rooibos", 1]], teasugar: [["teasugar", 1]], coffeesugar: [["coffeesugar", 1]], fizzy: [["coke", 1]], dietfizzy: [["diet", 1]], mageu: [["mageu", 1]], hotchoc: [["hotchoc", 1]], smoothie: [["smoothie", 1]],
+  energydrink: [["energy", 1]], beer: [["beer", 1]], wine: [["wine", 1]], cider: [["cider", 1]], spirits: [["spirits", 1]],
+  gatsby: [["gatsby", 1]], acvwater: [["acvwater", 1]], vetkoek: [["vetkoek", 1]], chips: [["chips", 1]], pizza: [["pizza", 1]], burger: [["burger", 1]], hotdog: [["hotdog", 1]], kota: [["kota", 1]], bunny: [["bunny", 1]], worsroll: [["worsroll", 1]], wrap: [["wrap", 1]], pie: [["pie", 1]],
+  samoosa: [["samoosa", 1]], sausageroll: [["sausageroll", 1]], toastie: [["toastie", 1]], crisps: [["crisps", 1]], chocbar: [["chocbar", 1]], biscuits: [["mariebiscuits", 0.5]], cookies: [["cookies", 0.5]], muffin: [["muffin", 1]],
+  doughnut: [["doughnut", 1]], koeksister: [["koeksister", 1]], cake: [["cake", 1]], icecream: [["icecream", 0.5]], popcorn: [["popcorn", 1]], peanuts: [["peanuts", 1]], sweets: [["sweets", 1]], gum: [["gum", 1]],
+  coughsyrup: [["benylin", 1]], painsyrup: [["panadosyrup", 1]], emulsion: [["scotts", 1]], vitamins: [["centrum", 1]], vitaminc: [["vitc", 1]],
+};
+// Calories and a short serving label for one picture.
+export function picInfo(key) {
+  const parts = PIC_FOODS[key]; if (!parts) return null;
+  const kcal = parts.reduce((a, [id, q]) => { const f = FOOD_BY_ID[id]; return a + (f ? (f.unit ? (f.kcal * q) / 100 : f.kcal * q) : 0); }, 0);
+  const f0 = FOOD_BY_ID[parts[0][0]], q0 = parts[0][1];
+  const serving = parts.length > 1 ? parts.map(([id, q]) => `${q}${FOOD_BY_ID[id].unit ? " " + FOOD_BY_ID[id].unit : ""} ${FOOD_BY_ID[id].name.split(/[,(]/)[0].trim().toLowerCase()}`).join(" + ") : f0.unit ? `${q0} ${f0.unit}` : q0 === 1 ? f0.serving : q0 === 0.5 && /^2 /.test(f0.serving) ? "1" : `${q0} × ${f0.serving}`;
+  return { kcal: Math.round(kcal), serving };
 }

@@ -977,3 +977,71 @@ button.badgepick { background: transparent !important; border: 0 !important; box
 .mvy small { text-align: right; font-weight: 700; } .mvy small.up { color: #8DBE2D; } .mvy small.down { color: #F36F2A; }
 .card.mirror { border-top: 5px solid #3AA0D9; }
 .hallwin small { color: #14285A !important; }
+
+/* ===== Junior plate picker ===== */
+.jplate { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: 14px; border: 1.5px dashed #F9B233; background: rgba(249,178,51,.08); color: inherit; font: 600 14px Montserrat, system-ui, sans-serif; cursor: pointer; text-align: left; }
+.jplate.add { justify-content: center; }
+.jpics { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+.jpic { position: relative; width: 38px; height: 38px; } .jpic img { width: 38px; height: 38px; }
+.jpic b { position: absolute; right: -4px; bottom: -4px; background: #F36F2A; color: #fff; border-radius: 999px; font-size: 10.5px; padding: 0 5px; }
+.plate h2 { margin: 0 0 2px; }
+.plateval { margin: 8px 0; }
+.platecheck { min-height: 0; border-radius: 12px; font-size: 14px; }
+.platecheck:not(:empty) { padding: 8px 10px; margin-bottom: 8px; background: rgba(141,190,45,.15); }
+.platecheck.warn { background: rgba(243,111,42,.18); border: 1px solid #F36F2A; }
+.platecheck .btn { margin-top: 6px; display: block; width: 100%; }
+.fgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 52vh; overflow-y: auto; padding: 2px; }
+.ftile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 6px; border-radius: 16px; border: 2px solid transparent; background: rgba(255,255,255,.06); color: inherit; font: inherit; cursor: pointer; }
+.ftile img { width: 64px; height: 64px; pointer-events: none; }
+.ftile small { font-size: 11.5px; line-height: 1.2; text-align: center; font-weight: 600; }
+.ftile.on { border-color: #F9B233; background: rgba(249,178,51,.16); }
+.fcount { position: absolute; top: 4px; right: 6px; min-width: 22px; height: 22px; border-radius: 999px; background: #F36F2A; color: #fff; font-size: 13px; display: grid; place-items: center; }
+.fcount:empty { display: none; }
+.fminus { position: absolute; top: 4px; left: 6px; width: 24px; height: 24px; border-radius: 50%; background: #14285A; color: #fff; font-weight: 800; line-height: 24px; text-align: center; display: none; }
+.ftile.on .fminus { display: block; }
+.platebar { display: flex; gap: 8px; margin-top: 10px; position: sticky; bottom: 0; }
+.askmove { text-align: center; } .askemoji { font-size: 56px; }
+.fgroups { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
+.fgroups::-webkit-scrollbar { display: none; }
+.fgroup { flex: none; border: 1.5px solid #3AA0D9; background: transparent; color: inherit; border-radius: 999px; padding: 6px 11px; font: 600 13px Montserrat, system-ui, sans-serif; cursor: pointer; }
+.fgroup.on { background: #3AA0D9; color: #fff; }
+.ftile[hidden] { display: none; }
+.platebar { background: linear-gradient(to top, #15110c 70%, rgba(21,17,12,0)); padding-top: 12px; margin-top: 0; }
+
+/* ===== v80 ===== */
+.jtools { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 4px; }
+.linkbtn { background: none; border: 0; color: #3AA0D9; font: inherit; font-weight: 700; padding: 0; cursor: pointer; text-decoration: underline; }
+html.bigtext { font-size: 118%; }
+html.bigtext .jopt, html.bigtext .jq, html.bigtext .ftile small, html.bigtext .note { font-size: 1.12em; }
+.familybtn { border-color: #8DBE2D; background: linear-gradient(120deg, rgba(141,190,45,.2), rgba(58,160,217,.14)); }
+.card.family { border-top: 5px solid #8DBE2D; }
+.fday { display: grid; grid-template-columns: 52px 1fr; gap: 6px 8px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.08); }
+.fday.none { opacity: .55; }
+.fdate { display: flex; flex-direction: column; } .fdate small { opacity: .7; font-size: 11px; }
+.fmeals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.fmeal { position: relative; background: rgba(255,255,255,.05); border-radius: 10px; padding: 4px; text-align: center; display: flex; flex-direction: column; align-items: center; min-height: 58px; }
+.fmeal small { font-size: 10px; opacity: .75; } .fmeal b { font-size: 18px; line-height: 1.2; }
+.fmeal.kept { outline: 1.5px solid #F36F2A; } .fmeal i { position: absolute; top: 2px; right: 3px; font-style: normal; font-size: 11px; }
+.fpics { display: flex; flex-wrap: wrap; gap: 1px; justify-content: center; } .fpics img { width: 18px; height: 18px; }
+.fstats { grid-column: 2; display: flex; gap: 12px; font-size: 13px; } .fstats .warn { color: #F36F2A; font-weight: 700; } .fstats .good { color: #8DBE2D; }
+.fmed { display: flex; gap: 8px; align-items: center; padding: 8px; border-radius: 12px; background: rgba(243,111,42,.12); margin-bottom: 6px; }
+.fmed.ok { background: rgba(141,190,45,.14); } .fmed img { width: 40px; height: 40px; } .fmed .grow { flex: 1; display: flex; flex-direction: column; } .fmed small { opacity: .75; }
+.card.trend .trendrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.card.trend .trendrow div { background: rgba(255,255,255,.05); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; }
+.card.trend .trendrow b { font-size: 22px; } .card.trend b.down { color: #8DBE2D; } .card.trend b.up { color: #F36F2A; } .card.trend small { opacity: .75; }
+.trendline { width: 100%; height: 80px; margin-top: 8px; }
+
+/* v81 adult picture plate */
+.picplatebtn { margin: 6px 0 10px; }
+.adultplate .ftile .fkc { display: block; font-style: normal; font-size: .72em; opacity: .75; }
+.adultplate .fgrid { max-height: 38vh; }
+.ptray { margin-top: 8px; max-height: 26vh; overflow-y: auto; padding-bottom: 4px; }
+.ptray .prow { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px solid rgba(127,127,127,.25); }
+.ptray .prow img { width: 34px; height: 34px; flex: none; }
+.ptray .prow b { font-size: .92em; }
+.ptray .prow small { display: block; font-size: .8em; }
+.psize { display: flex; gap: 3px; margin-top: 4px; flex-wrap: nowrap; }
+.psize button { border: 1px solid rgba(127,127,127,.5); background: transparent; color: inherit; border-radius: 999px; padding: 2px 7px; font: inherit; font-size: .72em; white-space: nowrap; }
+.psize button.on { background: #F9B233; color: #14285A; border-color: #F9B233; font-weight: 700; }
+.ptotal { display: flex; justify-content: space-between; align-items: center; padding: 6px 0 2px; border-top: 2px solid #F9B233; }
+.ptotal b { color: #F36F2A; font-size: 1.2em; }
