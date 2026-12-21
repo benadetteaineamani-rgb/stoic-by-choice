@@ -2159,7 +2159,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.tile{border:1px solid #ddd;border-radius:12px;padding:10px;text-align:center}.tile b{display:block;font-size:22px;color:#D81E6A}table{border-collapse:collapse;width:100%;font:13px Arial,sans-serif;margin:8px 0}th,td{border:1px solid #ddd;padding:5px 7px;text-align:left;vertical-align:top}th{background:#F3F5FA}
     .chart{width:100%;height:auto;font-family:Arial,sans-serif;margin:6px 0}.cover{background:#14285A;color:#fff;border-radius:16px;padding:22px;display:flex;gap:16px;align-items:center}.cover img{width:84px;height:84px}.cover .k{color:#cfd6e6}.art{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.art img{width:62px;height:62px}
     .cloud{text-align:center;line-height:1.5;padding:10px;border:1px dashed #ddd;border-radius:12px;margin:10px 0}.cloud span{margin:0 6px;font-weight:700}.refls{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}.refl{border-left:5px solid;border-radius:10px;background:#FBFAF6;padding:10px 12px;break-inside:avoid}.refl p{margin:6px 0;font-style:italic}.rh{display:flex;gap:8px;align-items:center}.rh span{font-size:22px}.trend{background:#F6F8FC;border-radius:10px;padding:10px;margin:8px 0}.sug{margin-top:6px}blockquote{border-left:4px solid #8DBE2D;margin:6px 0;padding:2px 12px;font-style:italic}.note{background:#FFF8E6;border:1px solid #F9B233;border-radius:8px;padding:10px;font-size:13px}.bar{background:#E8EBF2;border-radius:8px;height:14px;overflow:hidden}.bar i{display:block;height:100%;background:#8DBE2D}.refs{font-size:12.5px}
-    .why{background:#F6F8FC;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13.5px}.hab{display:grid;grid-template-columns:140px 1fr 90px;gap:8px;align-items:center;margin:6px 0;font-size:14px}@media print{body{padding:0}h2{break-after:avoid}.chart,table,.tile{break-inside:avoid}}`;
+    .why{background:#F6F8FC;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13.5px}.kid{font:20px/1.5 Arial,Helvetica,sans-serif}.kid h2{font:700 24px Arial,sans-serif;color:#14285A;border:0;margin-top:28px}.kbig{background:#FFF6DC;border-radius:18px;padding:16px;font-size:24px;text-align:center;margin:12px 0}.kcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.kcard{border:4px solid;border-radius:20px;padding:12px;text-align:center}.kemo{font-size:44px}.kstars{font-size:26px;min-height:36px}.kword{font-weight:700;font-size:20px}.kcal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}.kd{font-weight:700;color:#666}.kday{background:#F6F8FC;border-radius:12px;padding:6px 0}.kday span{font-size:30px;display:block}.kday small{color:#666;font-size:13px}.kkey{font-size:15px;color:#555}.kfoods,.kplants{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;text-align:center}.kfood img{width:84px;height:84px}.ktile{border:3px solid;border-radius:18px;padding:8px}.kbigemo{font-size:60px;display:block;line-height:84px}.kfood b{display:block;font-size:24px;color:#D81E6A}.kfood small,.kplant small{display:block;font-size:14px;color:#555}.kplant span{font-size:48px;display:block}.kplant b{font-size:16px}.hab{display:grid;grid-template-columns:140px 1fr 90px;gap:8px;align-items:center;margin:6px 0;font-size:14px}@media print{body{padding:0}h2{break-after:avoid}.chart,table,.tile{break-inside:avoid}}`;
   const rArt = (keys) => `<div class="art">${keys.map((k) => `<img src="${location.origin}/${k}" alt="">`).join("")}</div>`;
   const rHabits = (rows) => rows.map(([l, n, pct]) => `<div class="hab"><span>${rx(l)}</span><div class="bar"><i style="width:${Math.min(100, (n / 66) * 100)}%"></i></div><span>${n} of 66${pct !== undefined ? ` · ${pct}%` : ""}</span></div>`).join("");
   const rPage = (title, sub, body) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${rx(title)}</title><style>${RCSS}</style></head><body>
@@ -2216,8 +2216,98 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     const vals = weeks.map((w) => w.p[k]), tr = trendOf(vals), p = PIL5.find((x) => x[0] === k);
     return { tr, html: `<div class="trend"><b style="color:${p[3]}">${tr.icon} ${rx(tr.label)}</b>${tr.L !== undefined ? ` <span class="k">last two weeks ${Math.round(tr.L)}%${tr.D ? `, ${tr.D > 0 ? "up" : "down"} ${Math.abs(Math.round(tr.D))} points` : ""}</span>` : ""}<div class="sug">💡 ${rx(SUG[k][tr.k])}</div></div>` };
   }
+  // v88 Children's monthly report: pictures, stars and faces, very few words. Same five pillars in child words.
+  const KID_P = [["nourish", "🍎", "Eating", RC.green], ["move", "🏃🏾", "Moving", RC.orange], ["rest", "😴", "Sleep and water", RC.blue], ["reflect", "😊", "How I felt", RC.yellow], ["choose", "🧠", "Good choices", RC.pink]];
+  const KID_NEXT = { nourish: "Eat 3 meals. Tap the pictures after each meal.", move: "Play outside for 20 minutes every day.", rest: "Go to bed on time. Drink water with every meal.", reflect: "Tell the app how you feel every day.", choose: "Wait 5 hours between meals. Drink water in between." };
+  const kidStars = (p) => p === null ? "" : p >= 70 ? "⭐⭐⭐" : p >= 40 ? "⭐⭐" : p > 0 ? "⭐" : "";
+  const kidWord = (p) => p === null ? "Let's start!" : p >= 70 ? "Super!" : p >= 40 ? "Good!" : p > 0 ? "Keep trying!" : "Let's start!";
+  const kidPlant = (n) => n >= 66 ? ["🌳", "a big tree"] : n >= 31 ? ["🪴", "a strong plant"] : n >= 11 ? ["🌿", "a little plant"] : ["🌱", "a seed"];
+  function kidData(id, mKey) {
+    const r = rec(id), months = challengeMonths(), M = months.find((x) => x.key === mKey) || months[0], to = M.to < todayStr() ? M.to : todayStr(), first = nameOf(id).split(" ")[0];
+    const dates = []; for (let d = M.from; d <= to; d = addDays(d, 1)) if (!E.beforeJoin(r, d)) dates.push(d);
+    const c = { nourish: 0, move: 0, rest: 0, reflect: 0, choose: 0 }, faces = []; let ci = 0;
+    for (const d of dates) {
+      const st = dayStatus(r, d), h = habitsOn(r, d), sc = scorecard(r, d), pct = sc.max ? sc.earned / sc.max : 0;
+      if (st.checkin) ci++;
+      if (h.food) c.nourish++; if (h.move) c.move++; if (h.sleep || h.water) c.rest += (h.sleep ? 0.5 : 0) + (h.water ? 0.5 : 0);
+      if (h.journal || quickOn(r, d, "mood")) c.reflect++;
+      if (quickOn(r, d, "gap") === "yes" || (r.urges || []).some((u) => u.date === d && u.won)) c.choose++;
+      faces.push([d, !st.checkin ? "⚪" : pct >= 0.75 ? "🌟" : pct >= 0.4 ? "😊" : "🙂"]);
+    }
+    const n = dates.length || 1, P = Object.fromEntries(KID_P.map(([k]) => [k, dates.length ? Math.round((c[k] / n) * 100) : null]));
+    const foodsN = {}; for (const q of (r.quick || []).filter((x) => x.date >= M.from && x.date <= to && x.items)) for (const [k, v] of Object.entries(q.items)) if ((JUNIOR_FOOD[k] || [])[6] !== "meds") foodsN[k] = (foodsN[k] || 0) + v;
+    for (const f of (r.foods || []).filter((x) => x.date >= M.from && x.date <= to)) { const k = f.pic || PIC_OF_FOOD[f.foodId]; if (k) foodsN[k] = (foodsN[k] || 0) + 1; }
+    const foods = Object.entries(foodsN).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const badges = (() => { try { return Object.entries(badgeHistory(r) || {}).filter(([k, v]) => v && v.n && v.last >= M.from && v.first <= to && BADGE_ART[k]).map(([k]) => k).slice(0, 8); } catch { return []; } })();
+    const hc = habitCounts(r, M.from, to), weak = KID_P.map(([k]) => [k, P[k] ?? 0]).sort((a, b) => a[1] - b[1])[0][0], best = KID_P.map(([k]) => [k, P[k] ?? 0]).sort((a, b) => b[1] - a[1])[0][0];
+    return { r, M, first, dates, ci, P, faces, foods, badges, hc, weak, best };
+  }
+  // v89: what each child is doing well and not so well, per pillar, as pictures.
+  const OFF_PIC = { sweets: "sweets", chocolate: "chocbar", chips: "crisps", cooldrink: "fizzy", biscuits: "cookies", icecream: "icecream", takeaway: "burger" };
+  function kidGoodBad(K) {
+    const r = K.r, inM = (d) => d >= K.M.from && d <= (K.M.to < todayStr() ? K.M.to : todayStr()), img = (k) => `${location.origin}/foods/${k}.svg`;
+    const cnt = {}; for (const q of (r.quick || []).filter((x) => inM(x.date) && x.items)) for (const [k, n] of Object.entries(q.items)) cnt[k] = (cnt[k] || 0) + n;
+    for (const f of (r.foods || []).filter((x) => inM(x.date))) { const k = f.pic || PIC_OF_FOOD[f.foodId]; if (k) cnt[k] = (cnt[k] || 0) + 1; }
+    const off = {}; for (const d of K.dates) for (const [k] of OFF_PLAN) { const n = Number(quickOn(r, d, "off_" + k) || 0); if (n) off[OFF_PIC[k]] = (off[OFF_PIC[k]] || 0) + n; }
+    const grp = (k) => (JUNIOR_FOOD[k] || [])[6], name = (k) => (JUNIOR_FOOD[k] || [])[1] || k;
+    const goodF = Object.entries(cnt).filter(([k]) => ["veg", "fruit"].includes(grp(k)) || k === "water").sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const badMap = { ...off }; for (const [k, n] of Object.entries(cnt)) if (["treats", "takeaways"].includes(grp(k))) badMap[k] = (badMap[k] || 0) + n;
+    const badF = Object.entries(badMap).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    let moved = 0, sleptOk = 0, sleptBad = 0, wet = 0, dry = 0, happy = 0, sad = 0, waited = 0, rushed = 0, missed = 0;
+    for (const d of K.dates) { const h = habitsOn(r, d), st = dayStatus(r, d), sq = quickOn(r, d, "sleep"), wq = quickOn(r, d, "water"), mq = quickOn(r, d, "mood"), gq = quickOn(r, d, "gap");
+      if (!st.checkin) { missed++; continue; } if (h.move) moved++; if (h.sleep || sq === "good") sleptOk++; else if (sq === "bad") sleptBad++; if (h.water || wq === "lots") wet++; else if (wq === "little") dry++;
+      if (["great", "good"].includes(mq)) happy++; else if (mq === "sad") sad++; if (gq === "yes") waited++; else if (gq === "no") rushed++; }
+    const still = Math.max(0, K.dates.length - missed - moved), E2 = (e, l, n) => ({ e, l, n }), I = (k, n) => ({ img: img(k), l: name(k), n });
+    return {
+      nourish: { good: goodF.map(([k, n]) => I(k, n)), bad: badF.map(([k, n]) => I(k, n)) },
+      move: { good: moved ? [E2("🏃🏾", "Played and moved", moved)] : [], bad: still ? [E2("🛋️", "Days with no play", still)] : [] },
+      rest: { good: [...(sleptOk ? [E2("😴", "Slept well", sleptOk)] : []), ...(wet ? [E2("💧", "Drank lots of water", wet)] : [])], bad: [...(sleptBad ? [E2("🥱", "Not enough sleep", sleptBad)] : []), ...(dry ? [E2("🚱", "Not enough water", dry)] : [])] },
+      reflect: { good: happy ? [E2("😀", "Happy days", happy)] : [], bad: sad ? [E2("😞", "Sad days: talk to a grown up", sad)] : [] },
+      choose: { good: waited ? [E2("⏰", "Waited 5 hours between meals", waited)] : [], bad: [...(rushed ? [E2("⏱️", "Ate too soon", rushed)] : []), ...(missed ? [E2("⚪", "Forgot to check in", missed)] : [])] },
+    };
+  }
+  function kidMindMap(K, GB) {
+    const cx = 320, cy = 330, pic = (it, x, y, s) => it.img ? `<image href="${it.img}" x="${x - s / 2}" y="${y - s / 2}" width="${s}" height="${s}"/>` : `<text x="${x}" y="${y + s * 0.33}" font-size="${s * 0.9}" text-anchor="middle">${it.e}</text>`;
+    const ring = (it, x, y, col, mark) => `<circle cx="${x}" cy="${y}" r="34" fill="#fff" stroke="${col}" stroke-width="5"/>${pic(it, x, y, 44)}<circle cx="${x + 25}" cy="${y - 25}" r="13" fill="${col}"/><text x="${x + 25}" y="${y - 20}" font-size="15" font-weight="700" text-anchor="middle" fill="#fff">${mark}</text>`;
+    return `<svg viewBox="0 0 640 680" class="chart" role="img">${KID_P.map(([k, e, n, c], i) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5, x = cx + Math.cos(a) * 165, y = cy + Math.sin(a) * 160, g = GB[k].good[0], b = GB[k].bad[0];
+      const gx = cx + Math.cos(a - 0.36) * 265, gy = cy + Math.sin(a - 0.36) * 262, bx = cx + Math.cos(a + 0.36) * 265, by = cy + Math.sin(a + 0.36) * 262;
+      return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${c}" stroke-width="6"/>${g ? `<line x1="${x}" y1="${y}" x2="${gx}" y2="${gy}" stroke="${RC.green}" stroke-width="3"/>` : ""}${b ? `<line x1="${x}" y1="${y}" x2="${bx}" y2="${by}" stroke="#E2412C" stroke-width="3"/>` : ""}
+        <circle cx="${x}" cy="${y}" r="56" fill="${c}"/><text x="${x}" y="${y + 6}" font-size="40" text-anchor="middle">${e}</text><text x="${x}" y="${y + 38}" font-size="14" font-weight="700" text-anchor="middle" fill="#fff">${n.length > 12 ? n.split(" ")[0] : n}</text>
+        ${g ? ring(g, gx, gy, RC.green, "✓") : ""}${b ? ring(b, bx, by, "#E2412C", "✗") : ""}`; }).join("")}
+      <circle cx="${cx}" cy="${cy}" r="70" fill="${RC.navy}"/><text x="${cx}" y="${cy - 8}" font-size="22" font-weight="700" text-anchor="middle" fill="#fff">MY BEST</text><text x="${cx}" y="${cy + 18}" font-size="22" font-weight="700" text-anchor="middle" fill="#fff">ME</text><text x="${cx}" y="${cy + 40}" font-size="12" text-anchor="middle" fill="${RC.yellow}">Self Mastery</text>
+      <circle cx="170" cy="660" r="10" fill="${RC.green}"/><text x="186" y="665" font-size="16" fill="${RC.navy}">Doing well</text><circle cx="380" cy="660" r="10" fill="#E2412C"/><text x="396" y="665" font-size="16" fill="${RC.navy}">Not so good</text></svg>`;
+  }
+  const kidTiles = (list, col) => `<div class="kfoods">${list.map((it) => `<div class="kfood ktile" style="border-color:${col}">${it.img ? `<img src="${it.img}" alt="">` : `<span class="kbigemo">${it.e}</span>`}<b style="color:${col}">${it.n}</b><small>${rx(it.l)}</small></div>`).join("")}</div>`;
+  function kidReportHTML(id, mKey) {
+    const K = kidData(id, mKey), KN = Object.fromEntries(KID_P.map((x) => [x[0], x]));
+    if (!K.dates.length) return rPage(`${K.first}'s month`, rx(K.M.label), `<p>No days yet.</p>`);
+    const GB = kidGoodBad(K), GOOD = KID_P.flatMap(([k]) => GB[k].good), BAD = KID_P.flatMap(([k]) => GB[k].bad);
+    if (!K.dates.length) return rPage(`${K.first}'s month`, rx(K.M.label), `<p>No days yet.</p>`);
+    const off = (new Date(K.dates[0] + "T12:00:00").getDay() + 6) % 7;
+    const body = `<div class="kid">
+      <div class="kbig">🎉 ${rx(K.first)}, you checked in on <b>${K.ci}</b> days!</div>
+      <h2>🗺️ My map</h2><p class="kkey">Green ✓ is what I do well. Red ✗ is what is not so good.</p>${kidMindMap(K, GB)}
+      ${GOOD.length ? `<h2>👍 Doing well</h2>${kidTiles(GOOD, "#4E8A1E")}` : ""}
+      ${BAD.length ? `<h2>👎 Not so good</h2><p class="kkey">Try to do these less next month.</p>${kidTiles(BAD, "#E2412C")}` : `<h2>👎 Not so good</h2><div class="kbig" style="background:#EEF6E4">Nothing! Well done! 🎉</div>`}
+      <h2>⭐ My stars</h2><div class="kcards">${KID_P.map(([k, e, n, c]) => `<div class="kcard" style="border-color:${c}"><div class="kemo">${e}</div><b>${n}</b><div class="kstars">${kidStars(K.P[k]) || "&nbsp;"}</div><div class="kword" style="color:${c}">${kidWord(K.P[k])}</div></div>`).join("")}</div>
+      <h2>📅 My days</h2><div class="kcal">${["M", "T", "W", "T", "F", "S", "S"].map((d) => `<div class="kd">${d}</div>`).join("")}${"<div></div>".repeat(off)}${K.faces.map(([d, f]) => `<div class="kday"><span>${f}</span><small>${Number(d.slice(8))}</small></div>`).join("")}</div>
+      <p class="kkey">🌟 great day · 😊 good day · 🙂 I checked in · ⚪ missed</p>
+      ${K.foods.length ? `<h2>🍽️ I ate</h2><div class="kfoods">${K.foods.map(([k, n]) => `<div class="kfood"><img src="${location.origin}/foods/${k}.svg" alt=""><b>${n}</b><small>${rx((JUNIOR_FOOD[k] || [])[1] || k)}</small></div>`).join("")}</div>` : ""}
+      ${K.badges.length ? `<h2>🏅 My badges</h2><div class="kfoods">${K.badges.map((k) => `<div class="kfood"><img src="${location.origin}/badges/${k}.${BADGE_ART[k].ext || "webp"}" alt=""><small>${rx(BADGE_ART[k].name || "")}</small></div>`).join("")}</div>` : ""}
+      <h2>🌱 My habits are growing</h2><p class="kkey">Do it every day and it grows into a tree 🌳.</p><div class="kplants">${HABIT_KEYS.map((k) => { const [pl, w] = kidPlant(K.hc[k].all); return `<div class="kplant"><span>${pl}</span><b>${({ food: "Eating", move: "Moving", water: "Water", sleep: "Sleep", journal: "Feelings" })[k]}</b><small>${w}</small></div>`; }).join("")}</div>
+      <h2>👏🏾 Best this month</h2><div class="kbig" style="background:#EEF6E4">${KN[K.best][1]} ${KN[K.best][2]}</div>
+      <h2>🎯 Next month, try this</h2><div class="kbig" style="background:#FDEBF1">${KN[K.weak][1]} ${rx(KID_NEXT[K.weak])}</div>
+      <p class="kkey" style="margin-top:28px">For grown ups: stars show how often each part of the plan was done (3 stars: most days). The plant shows how many days a habit has been done since joining; about 66 days makes a habit automatic.</p></div>`;
+    return rPage(`${K.first}'s month`, `${rx(K.M.label)}`, body);
+  }
+  // Short sentences for Read to me.
+  function kidReportSpeech(id, mKey) {
+    const K = kidData(id, mKey), KN = Object.fromEntries(KID_P.map((x) => [x[0], x])), stars = (p) => p === null ? "not started yet" : p >= 70 ? "three stars" : p >= 40 ? "two stars" : p > 0 ? "one star" : "not started yet";
+    return [`Well done ${K.first}! You checked in on ${K.ci} days.`, ...KID_P.map(([k, , n]) => `${n}: ${stars(K.P[k])}.`), (() => { const GB = kidGoodBad(K), g = KID_P.flatMap(([k]) => GB[k].good).slice(0, 3), b = KID_P.flatMap(([k]) => GB[k].bad).slice(0, 3); return (g.length ? `You did well with: ${g.map((x) => x.l).join(", ")}.` : "") + (b.length ? ` Not so good: ${b.map((x) => x.l).join(", ")}.` : ""); })(), `Your best was ${KN[K.best][2]}.`, `Next month, try this. ${KID_NEXT[K.weak]}`].join(" ");
+  }
   // Personal monthly report, structured by the Self Mastery framework.
   function myReportHTML(id, mKey) {
+    if (isMinor(rec(id))) return kidReportHTML(id, mKey);
     const r = rec(id), months = challengeMonths(), M = months.find((x) => x.key === mKey) || months[0], to = M.to < todayStr() ? M.to : todayStr(), minor = isMinor(r), first = nameOf(id).split(" ")[0];
     const dates = []; for (let d = M.from; d <= to; d = addDays(d, 1)) if (!E.beforeJoin(r, d)) dates.push(d);
     if (!dates.length) return rPage(`${first}'s monthly report`, rx(M.label), `<p>No days in this month yet.</p>`);
@@ -2263,6 +2353,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     const months = challengeMonths().filter((x) => x.from <= todayStr()), cur = state.reportMonth || (months.find((x) => x.to >= todayStr()) || months[months.length - 1]).key;
     return `<section class="card"><div class="row between wrap"><h2>📅 My monthly report</h2><button type="button" class="btn ghost small" data-go="me">← Progress</button></div>
       <label>Month<select id="myrMonth">${months.map((x) => `<option value="${x.key}" ${x.key === cur ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label>
+      ${isMinor(rec(state.me)) ? `<button type="button" class="btn full" data-myrspeak style="margin-bottom:8px">🔊 Read my report to me</button>` : ""}
       <button type="button" class="btn full" data-myrdl>⬇️ Download my report</button><p class="note">Open the download and use Print to save it as a PDF.</p>
       ${isMinor(rec(state.me)) ? "" : `<label class="row bookok" style="gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="bookOk" ${rec(state.me).profile.bookConsent ? "checked" : ""} style="width:auto;margin-top:4px"><span><b>📚 Share my reflections for the book</b><br><small>Dr Benadette may quote my journal and month reflections, without my name, in articles and Book 2 of <i>The Weight We Chose to Drop</i>. I can switch this off at any time.</small></span></label>`}</section>
       <iframe id="myrFrame" class="reportframe" title="My monthly report" sandbox="allow-same-origin"></iframe>`;
@@ -4340,6 +4431,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
       const fill = () => { const f = $("#myrFrame", v), html = myReportHTML(state.me, $("#myrMonth", v).value); f.srcdoc = html; f.onload = () => { try { f.style.height = f.contentDocument.documentElement.scrollHeight + 20 + "px"; } catch { f.style.height = "2400px"; } }; return html; };
       try { fill(); } catch (err) { console.error(err); $("#myrFrame", v).srcdoc = "<p style='font-family:Arial;padding:20px'>The report could not be built. Please tell Dr Benadette.</p>"; }
       $("#myrMonth", v).addEventListener("change", (e) => { state.reportMonth = e.target.value; fill(); });
+      $("[data-myrspeak]", v)?.addEventListener("click", () => speak(kidReportSpeech(state.me, $("#myrMonth", v).value)));
       $("#bookOk", v)?.addEventListener("change", async (e) => { const on = e.target.checked; if (await send({ action: "bookconsent", on })) toast(on ? "📚 Thank you. Your reflections may be quoted without your name." : "Your reflections will not be used for the book."); else e.target.checked = !on; });
       $("[data-myrdl]", v).addEventListener("click", () => { const html = myReportHTML(state.me, $("#myrMonth", v).value), a2 = document.createElement("a"); a2.href = URL.createObjectURL(new Blob([html], { type: "text/html" })); a2.download = `my-monthly-report-${$("#myrMonth", v).value.toLowerCase()}-${todayStr()}.html`; document.body.appendChild(a2); a2.click(); setTimeout(() => { URL.revokeObjectURL(a2.href); a2.remove(); }, 1500); toast("⬇️ Download started."); });
     }
