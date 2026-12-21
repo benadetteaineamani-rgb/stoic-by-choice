@@ -204,6 +204,8 @@ const RAW = [
   ["hotdog", "Hot dog (vienna in a roll with sauce)", "1", 300, "Takeaways"],
   // Gatsby: a quarter of a long roll (about 120 g bread, 300 kcal), slap chips (about 200 g, 500 kcal), polony or steak (about 180 kcal) and sauce (about 120 kcal).
   ["gatsby", "Gatsby, quarter (roll with chips, meat and sauce)", "¼ Gatsby", 1100, "Takeaways"],
+  // Sugar free digestive: Gullón Zero label, 57 to 61 kcal per 13.5 g biscuit.
+  ["digestivesf", "Digestive biscuit, sugar free", "1 biscuit (13.5 g)", 60, "Snacks"],
   ["scotts", "Scott's Emulsion", "1 dose (10 ml)", 30, "Supplements"],
   // ── Eating plan foods (weighed). kcal is per 100 g or 100 ml; the app asks for the exact weight.
   // Raw weights, per USDA FoodData Central and SA product labels.
@@ -290,7 +292,7 @@ const RAW = [
   ["acvwater", "Apple cider vinegar in a glass of water", "1 glass", 3, "Drinks"],
   ["greenteaplain", "Green tea, no sweetener", "1 cup", 1, "Drinks"],
   ["greenteaplain3", "Green tea, no sweetener", "3 cups", 3, "Drinks"],
-  ["greentea", "Green tea with sweetener", "1 cup", 2, "Drinks"],
+  ["greentea", "Green tea with sweetener (Equal liquid or tablet)", "1 cup", 2, "Drinks"],
   ["greentea3", "Green tea with sweetener", "3 cups", 6, "Drinks"],
   ["rooiboss", "Rooibos with sweetener, no milk", "1 cup", 2, "Drinks"],
   ["coffeesw", "Black coffee with sweetener", "1 cup", 2, "Drinks"],
@@ -357,7 +359,7 @@ export const PIC_FOODS = {
   peanutbutter: [["peanutbutter", 1]], nutella: [["nutella", 1]], jam: [["jam", 1]], butter: [["butter", 1]], mayonnaise: [["mayo", 1]], oil: [["oil", 1]], sugar: [["sugar", 1]], tomsauce: [["tomsauce", 1]], atchar: [["atchar", 1]], honey: [["honey", 1]], gravy: [["gravy", 1]],
   juice: [["juice", 1]], rooibos: [["rooibos", 1]], teasugar: [["teasugar", 1]], coffeesugar: [["coffeesugar", 1]], fizzy: [["coke", 1]], dietfizzy: [["diet", 1]], mageu: [["mageu", 1]], hotchoc: [["hotchoc", 1]], smoothie: [["smoothie", 1]],
   energydrink: [["energy", 1]], beer: [["beer", 1]], wine: [["wine", 1]], cider: [["cider", 1]], spirits: [["spirits", 1]],
-  gatsby: [["gatsby", 1]], acvwater: [["acvwater", 1]], vetkoek: [["vetkoek", 1]], chips: [["chips", 1]], pizza: [["pizza", 1]], burger: [["burger", 1]], hotdog: [["hotdog", 1]], kota: [["kota", 1]], bunny: [["bunny", 1]], worsroll: [["worsroll", 1]], wrap: [["wrap", 1]], pie: [["pie", 1]],
+  digestivesf: [["digestivesf", 1]], greentea: [["greentea", 1]], gatsby: [["gatsby", 1]], acvwater: [["acvwater", 1]], vetkoek: [["vetkoek", 1]], chips: [["chips", 1]], pizza: [["pizza", 1]], burger: [["burger", 1]], hotdog: [["hotdog", 1]], kota: [["kota", 1]], bunny: [["bunny", 1]], worsroll: [["worsroll", 1]], wrap: [["wrap", 1]], pie: [["pie", 1]],
   samoosa: [["samoosa", 1]], sausageroll: [["sausageroll", 1]], toastie: [["toastie", 1]], crisps: [["crisps", 1]], chocbar: [["chocbar", 1]], biscuits: [["mariebiscuits", 0.5]], cookies: [["cookies", 0.5]], muffin: [["muffin", 1]],
   doughnut: [["doughnut", 1]], koeksister: [["koeksister", 1]], cake: [["cake", 1]], icecream: [["icecream", 0.5]], popcorn: [["popcorn", 1]], peanuts: [["peanuts", 1]], sweets: [["sweets", 1]], gum: [["gum", 1]],
   coughsyrup: [["benylin", 1]], painsyrup: [["panadosyrup", 1]], emulsion: [["scotts", 1]], vitamins: [["centrum", 1]], vitaminc: [["vitc", 1]],

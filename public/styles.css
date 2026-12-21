@@ -1045,3 +1045,7 @@ html.bigtext .jopt, html.bigtext .jq, html.bigtext .ftile small, html.bigtext .n
 .psize button.on { background: #F9B233; color: #14285A; border-color: #F9B233; font-weight: 700; }
 .ptotal { display: flex; justify-content: space-between; align-items: center; padding: 6px 0 2px; border-top: 2px solid #F9B233; }
 .ptotal b { color: #F36F2A; font-size: 1.2em; }
+
+.usualempty { grid-column: 1 / -1; text-align: center; padding: 18px 8px; }
+
+.reportframe { width: 100%; min-height: 900px; border: 0; border-radius: 16px; background: #fff; margin-bottom: 14px; }

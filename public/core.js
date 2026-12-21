@@ -182,7 +182,7 @@ const portions = (f) => { const x = FOOD_BY_ID[f.foodId]; const n = x ? parseFlo
 const MEAL_SLOT = { Breakfast: 1, "Meal 1": 1, Lunch: 2, "Meal 2": 2, Dinner: 3, "Meal 3": 3 }; // active minutes needed for the Move points (or reach the step goal)
 export const POINTS_VERSION = 2;
 // Bumped with every release. The server (same deploy) reports its version; a phone running an older copy reloads itself.
-export const APP_VERSION = "83";
+export const APP_VERSION = "86";
 
 export const KCAL_PER_KG = 7700;
 
@@ -987,7 +987,7 @@ export const BADGES = {
 // "portion" is a rough share of one child sized serving, only used to ask "was that really enough?". Vegetables, salad and water count 0.
 export const JUNIOR_FOODS = [
   // Breakfast and starches
-  ["bread", "Bread", "slice", "slices", 1.25, "bls", "starch"], ["provitas", "Provitas", "cracker", "crackers", 0.3, "bls", "starch"], ["futurelife", "Future Life", "bowl", "bowls", 1, "b", "starch"],
+  ["bread", "Bread", "slice", "slices", 1.25, "bls", "starch"], ["provitas", "Provitas", "cracker", "crackers", 0.3, "bls", "starch"], ["digestivesf", "Digestive biscuits (sugar free)", "biscuit", "biscuits", 0.3, "bs", "starch"], ["futurelife", "Future Life", "bowl", "bowls", 1, "b", "starch"],
   ["weetbix", "Weet-Bix", "biscuit", "biscuits", 0.6, "b", "starch"], ["oats", "Oats porridge", "bowl", "bowls", 1, "b", "starch"], ["cereal", "Cereal", "bowl", "bowls", 1, "b", "starch"],
   ["muesli", "Muesli", "bowl", "bowls", 1, "b", "starch"], ["yoghurtmuesli", "Yoghurt and muesli", "cup", "cups", 1, "bs", "starch"], ["sandwich", "Sandwich", "sandwich", "sandwiches", 1.5, "l", "starch"],
   ["pap", "Pap", "scoop", "scoops", 1, "bld", "starch"], ["rice", "Rice", "scoop", "scoops", 1, "ld", "starch"], ["pasta", "Pasta", "scoop", "scoops", 1, "ld", "starch"],
@@ -1044,7 +1044,7 @@ export const JUNIOR_FOODS = [
   ["oil", "Cooking oil", "spoon", "spoons", 0.5, "ld", "spreads"], ["sugar", "Sugar", "teaspoon", "teaspoons", 0.2, "bls", "spreads"], ["tomsauce", "Tomato sauce", "spoon", "spoons", 0.1, "ld", "spreads"],
   ["atchar", "Atchar", "spoon", "spoons", 0.3, "ld", "spreads"], ["honey", "Honey", "teaspoon", "teaspoons", 0.2, "bs", "spreads"], ["gravy", "Gravy", "spoon", "spoons", 0.2, "ld", "spreads"],
   ["teasugar", "Tea with milk and sugar", "cup", "cups", 0.3, "bs", "drinks"], ["coffeesugar", "Coffee with milk and sugar", "cup", "cups", 0.3, "bs", "drinks", "adult"], ["fizzy", "Fizzy drink (can)", "can", "cans", 1, "ls", "treats"],
-  ["dietfizzy", "Diet or zero fizzy drink", "can", "cans", 0, "ls", "drinks"], ["mageu", "Mageu (500 ml)", "bottle", "bottles", 1.2, "bs", "drinks"], ["hotchoc", "Hot chocolate", "mug", "mugs", 0.8, "bs", "drinks"],
+  ["greentea", "Green tea with liquid sweetener", "cup", "cups", 0, "blds", "drinks"], ["dietfizzy", "Diet or zero fizzy drink", "can", "cans", 0, "ls", "drinks"], ["mageu", "Mageu (500 ml)", "bottle", "bottles", 1.2, "bs", "drinks"], ["hotchoc", "Hot chocolate", "mug", "mugs", 0.8, "bs", "drinks"],
   ["smoothie", "Smoothie", "glass", "glasses", 1, "bs", "drinks"], ["beer", "Beer", "bottle", "bottles", 0, "ds", "drinks", "adult"], ["wine", "Wine", "glass", "glasses", 0, "ds", "drinks", "adult"],
   ["cider", "Cider (alcohol)", "bottle", "bottles", 0, "ds", "drinks", "adult"], ["acvwater", "Apple cider vinegar in water", "glass", "glasses", 0, "bld", "drinks"], ["spirits", "Spirits (tot)", "tot", "tots", 0, "ds", "drinks", "adult"],
   ["gatsby", "Gatsby (quarter)", "quarter", "quarters", 5, "ld", "takeaways"], ["hotdog", "Hot dog", "hot dog", "hot dogs", 2, "ld", "takeaways"], ["kota", "Kota", "kota", "kotas", 5, "ld", "takeaways"], ["bunny", "Bunny chow (quarter)", "bunny", "bunnies", 4.5, "ld", "takeaways"],

@@ -639,7 +639,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === state.tab));
     if (!signedIn) { $("#view").innerHTML = viewAuth(); bindAuth(); return; }
     if (state.pending || !state.me) { $("#view").innerHTML = viewPending(); bindAuth(); return; }
-    const views = { today: viewToday, challenge: viewChallenge, log: () => isJunior() && !state.junDetail ? juniorCard() : ({ move: viewMove, water: viewWater, sleep: viewSleep, journal: viewJournal }[state.logMode] || viewFood)(), food: viewFood, move: viewMove, board: viewBoard, awards: viewAwards, calendar: viewCalendar, profile: viewProfile, recipes: viewRecipes, inbox: viewInbox, wrap: viewWrap, self: viewSelf, badges: viewBadges, hall: viewHall, family: viewFamily, moments: viewMoments, bank: viewBank, passport: viewPassport, letters: viewLetters, nsv: viewNsv, pillars: viewPillars, week: viewWeek, month: viewMonth, festive: () => festiveCard(rec(state.me)) || `<section class="card"><p>The festive challenge has ended.</p></section>`, review: viewReview, fast: viewFast, goalplan: viewGoalPlan, story: viewStory, mind: viewMind, calc: viewCalc, me: viewMe, admin: viewAdmin };
+    const views = { today: viewToday, challenge: viewChallenge, log: () => isJunior() && !state.junDetail ? juniorCard() : ({ move: viewMove, water: viewWater, sleep: viewSleep, journal: viewJournal }[state.logMode] || viewFood)(), food: viewFood, move: viewMove, board: viewBoard, awards: viewAwards, calendar: viewCalendar, profile: viewProfile, recipes: viewRecipes, inbox: viewInbox, wrap: viewWrap, self: viewSelf, badges: viewBadges, hall: viewHall, family: viewFamily, myreport: viewMyReport, moments: viewMoments, bank: viewBank, passport: viewPassport, letters: viewLetters, nsv: viewNsv, pillars: viewPillars, week: viewWeek, month: viewMonth, festive: () => festiveCard(rec(state.me)) || `<section class="card"><p>The festive challenge has ended.</p></section>`, review: viewReview, fast: viewFast, goalplan: viewGoalPlan, story: viewStory, mind: viewMind, calc: viewCalc, me: viewMe, admin: viewAdmin };
     if (state.tab === "admin" && a.role !== "admin") state.tab = "today";
     const canBack = state.tab !== "today" || navStack.length > 0, canFwd = fwdStack.length > 0;
     $("#view").innerHTML = (canBack || canFwd ? `<div class="navrow"><button class="backbtn" data-back ${canBack ? "" : "disabled"}>‹ Back</button><button class="backbtn fwd" data-fwd ${canFwd ? "" : "disabled"}>Forward ›</button></div>` : "") + (views[state.tab] || viewToday)();
@@ -1334,13 +1334,14 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     const r = rec(state.me), d = todayStr(), q = mealEntry(r, d, k) || {}, items = { ...(q.items || {}) }, letter = { breakfast: "b", lunch: "l", dinner: "d", snack: "s" }[k];
     let value = q.value || "ok";
     const meal = (QUICK_MEALS.find((x) => x[0] === k) || [])[2] || k, set = k === "snack" ? QUICK.snack : QUICK.meal;
-    const foods = JUNIOR_FOODS.filter((f) => (f[7] !== "hidden" && f[7] !== "adult") || items[f[0]]).sort((a, b) => (b[5].includes(letter) ? 1 : 0) - (a[5].includes(letter) ? 1 : 0));
-    const tile = ([f, name, , , , meals, grp]) => `<button type="button" class="ftile ${items[f] ? "on" : ""}" data-food="${f}" data-grp="${grp}" data-usual="${meals.includes(letter) || items[f] ? 1 : 0}" ${meals.includes(letter) || items[f] ? "" : "hidden"}><img src="${FOOD_IMG(f)}" alt=""><small>${esc(name)}</small><b class="fcount">${items[f] || ""}</b><span class="fminus" data-minus="${f}" role="button" aria-label="One less">−</span></button>`;
+    const uk = usualPics(r, k), rank = (x) => { const i = uk.indexOf(x); return i < 0 ? 999 : i; };
+    const foods = JUNIOR_FOODS.filter((f) => (f[7] !== "hidden" && f[7] !== "adult") || items[f[0]]).sort((a, b) => rank(a[0]) - rank(b[0]));
+    const tile = ([f, name, , , , meals, grp]) => `<button type="button" class="ftile ${items[f] ? "on" : ""}" data-food="${f}" data-grp="${grp}" data-usual="${uk.includes(f) || items[f] ? 1 : 0}" ${uk.includes(f) || items[f] ? "" : "hidden"}><img src="${FOOD_IMG(f)}" alt=""><small>${esc(name)}</small><b class="fcount">${items[f] || ""}</b><span class="fminus" data-minus="${f}" role="button" aria-label="One less">−</span></button>`;
     const m = modal(`<div class="plate"><h2>🍽️ My ${esc(meal.toLowerCase())}</h2><p class="note" style="margin-top:0">Tap each picture once for every slice, scoop or piece. <button type="button" class="linkbtn" data-speakfoods>${store.get("sbc_speakfoods", false) ? "🔊 Saying names: on" : "🔈 Say food names"}</button></p>
       <div class="jopts plateval">${Object.entries(set).filter(([v]) => !["skip", "none"].includes(v)).map(([v, l]) => `<button type="button" class="jopt ${value === v ? "on" : ""}" data-pv="${v}">${l}</button>`).join("")}</div>
       <div class="platecheck" id="plateCheck"></div>
       <div class="fgroups">${JUNIOR_FOOD_GROUPS.map(([g, l], i) => `<button type="button" class="fgroup ${i === 0 ? "on" : ""}" data-fg="${g}">${l}</button>`).join("")}</div>
-      <div class="fgrid">${foods.map(tile).join("")}</div>
+      <div class="fgrid">${uk.length || Object.keys(items).length ? "" : usualEmpty}${foods.map(tile).join("")}</div>
       <div class="platebar"><button type="button" class="btn full" data-platesave>Save my ${esc(meal.toLowerCase())}</button><button type="button" class="btn ghost small" data-plateclose>Later</button></div></div>`);
     const check = () => {
       const pc = plateCheck(k, value, items), box = $("#plateCheck", m), word = { ok: "👍 Enough", much: "😋 Too much" }[pc.ask];
@@ -1356,7 +1357,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
       paint(f);
     }));
     $$("[data-fg]", m).forEach((b) => b.addEventListener("click", () => { const g = b.dataset.fg; $$("[data-fg]", m).forEach((x) => x.classList.toggle("on", x === b));
-      $$("[data-food]", m).forEach((t) => { t.hidden = g === "usual" ? t.dataset.usual !== "1" && !items[t.dataset.food] : t.dataset.grp !== g; }); $(".fgrid", m).scrollTop = 0; }));
+      $$("[data-food]", m).forEach((t) => { t.hidden = g === "usual" ? t.dataset.usual !== "1" && !items[t.dataset.food] : t.dataset.grp !== g; }); const ue = $(".usualempty", m); if (ue) ue.hidden = g !== "usual"; $(".fgrid", m).scrollTop = 0; }));
     $("[data-speakfoods]", m)?.addEventListener("click", (e) => { const on = !store.get("sbc_speakfoods", false); store.set("sbc_speakfoods", on); e.target.textContent = on ? "🔊 Saying names: on" : "🔈 Say food names"; if (on) speak("I will say each food you tap."); });
     $$("[data-pv]", m).forEach((b) => b.addEventListener("click", () => { value = b.dataset.pv; $$("[data-pv]", m).forEach((x) => x.classList.toggle("on", x === b)); check(); }));
     $("[data-plateclose]", m).addEventListener("click", closeModal);
@@ -1372,19 +1373,29 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     });
     check();
   }
+  // Usual tab (v86): learnt from what this person has actually logged, never pre-filled.
+  // Same meal counts double; recent days count more. Adults: food log (pictures and exact foods). Children: plate pictures.
+  const PIC_OF_FOOD = (() => { const m = {}; for (const [k, parts] of Object.entries(PIC_FOODS)) if (parts.length === 1 && !m[parts[0][0]]) m[parts[0][0]] = k; return m; })();
+  function usualPics(r, mealName) {
+    const sc = {}, today = todayStr(), slot = (x) => String(x || "").toLowerCase().replace("supper", "dinner");
+    const add = (k, meal, date) => { if (!k || !JUNIOR_FOOD[k]) return; const age = Math.max(0, (Date.parse(today) - Date.parse(date)) / 864e5), w = (slot(meal) === slot(mealName) ? 2 : 1) * (age <= 14 ? 1 : 0.5); sc[k] = (sc[k] || 0) + w; };
+    for (const f of r.foods || []) add(f.pic || PIC_OF_FOOD[f.foodId], f.meal, f.date);
+    for (const q of r.quick || []) if (q.items) for (const k of Object.keys(q.items)) add(k, q.kind, q.date);
+    return Object.entries(sc).sort((a, b) => b[1] - a[1]).slice(0, 24).map(([k]) => k);
+  }
+  const usualEmpty = `<p class="note usualempty">⭐ Your usual foods appear here once you have logged them. Tap a tab above to find a food.</p>`;
   // v81 Adult picture plate: tap pictures, choose the size, and the standard calories are added up and logged as exact foods.
   const PIC_SIZES = [[0.5, "½"], [0.75, "Small"], [1, "Normal"], [1.5, "Big"], [2, "Double"]];
   function openAdultPlate() {
     bumpUsage("adult_pictures");
     const meal = ($("#meal") || {}).value || state.foodMeal || guessMeal(), letter = { Breakfast: "b", Lunch: "l", Dinner: "d", Snack: "s" }[meal] || "l";
-    const mine = store.get("sbc_mypics", {}), sel = {};
-    const foods = JUNIOR_FOODS.filter((f) => PIC_FOODS[f[0]] && f[7] !== "hidden").sort((a, b) => (mine[b[0]] || 0) - (mine[a[0]] || 0) || (b[5].includes(letter) ? 1 : 0) - (a[5].includes(letter) ? 1 : 0));
-    const START = { b: "bread brownbread provitas oats weetbix futurelife cereal eggs friedegg yoghurt yoghurtplain milk teasugar coffeesugar rooibos banana apple butter peanutbutter", l: "bread provitas sandwich pap rice chapati plan_chicken plan_tuna chicken chickenfillet meat salad veggies tomatoonion apple orange juice wrap pie kota bunny gatsby", d: "pap rice samp chapati potato chickenstew beefstew chicken fish meat steak boerewors plan_chicken plan_beef plan_fish spinach cabbage chakalaka butternut veggies salad", s: "apple banana orange naartjie grapes provitas yoghurt peanuts biltong rusk teasugar crisps chocbar biscuits fizzy" }[letter].split(" ");
-    const usual = (f) => (mine[f[0]] || 0) > 0 || START.includes(f[0]);
+    const sel = {}, uk = usualPics(rec(state.me), meal), rank = (k) => { const i = uk.indexOf(k); return i < 0 ? 999 : i; };
+    const foods = JUNIOR_FOODS.filter((f) => PIC_FOODS[f[0]] && f[7] !== "hidden").sort((a, b) => rank(a[0]) - rank(b[0]));
+    const usual = (f) => uk.includes(f[0]);
     const tile = (f) => { const i = picInfo(f[0]); return `<button type="button" class="ftile" data-food="${f[0]}" data-grp="${f[6]}" data-usual="${usual(f) ? 1 : 0}" ${usual(f) ? "" : "hidden"}><img src="${FOOD_IMG(f[0])}" alt=""><small>${esc(f[1])}</small><em class="fkc">1 ${esc(f[2])} · ${i.kcal} kcal</em><b class="fcount"></b><span class="fminus" data-minus="${f[0]}" role="button" aria-label="One less">−</span></button>`; };
     const m = modal(`<div class="plate adultplate"><h2>📸 My ${esc(meal.toLowerCase())}</h2><p class="note" style="margin-top:0">Tap a picture once for each slice, scoop or piece. Then set the size.</p>
       <div class="fgroups">${JUNIOR_FOOD_GROUPS.map(([g, l], i) => `<button type="button" class="fgroup ${i === 0 ? "on" : ""}" data-fg="${g}">${l}</button>`).join("")}</div>
-      <div class="fgrid">${foods.map(tile).join("")}</div>
+      <div class="fgrid">${uk.length ? "" : usualEmpty}${foods.map(tile).join("")}</div>
       <div class="ptray" id="ptray"></div>
       <div class="platebar"><button type="button" class="btn full" data-picsave disabled>Save ${esc(meal)}</button><button type="button" class="btn ghost small" data-plateclose>Close</button></div></div>`);
     const kc = (k) => Math.round(picInfo(k).kcal * sel[k].n * sel[k].s);
@@ -1404,7 +1415,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     }));
     $("#ptray", m).addEventListener("click", (e) => { const b = e.target.closest("[data-psize]"); if (!b) return; const [k, s] = b.dataset.psize.split(":"); sel[k].s = Number(s); tray(); });
     $$("[data-fg]", m).forEach((b) => b.addEventListener("click", () => { const g = b.dataset.fg; $$("[data-fg]", m).forEach((x) => x.classList.toggle("on", x === b));
-      $$("[data-food]", m).forEach((t) => { t.hidden = g === "usual" ? t.dataset.usual !== "1" && !sel[t.dataset.food] : t.dataset.grp !== g; }); $(".fgrid", m).scrollTop = 0; }));
+      $$("[data-food]", m).forEach((t) => { t.hidden = g === "usual" ? t.dataset.usual !== "1" && !sel[t.dataset.food] : t.dataset.grp !== g; }); const ue = $(".usualempty", m); if (ue) ue.hidden = g !== "usual"; $(".fgrid", m).scrollTop = 0; }));
     $("[data-plateclose]", m).addEventListener("click", closeModal);
     $("[data-picsave]", m).addEventListener("click", async (e) => {
       const tm = ($("#ftime") || {}).value || nowHM(); if (tm > nowHM()) return toast("The time eaten cannot be later than now.");
@@ -1420,7 +1431,6 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
       const tot = ks.reduce((a, k) => a + kc(k), 0), before = dayPoints(rec(state.me), todayStr());
       e.target.disabled = true;
       if (await send({ action: "addMany", type: "foods", entries })) {
-        for (const k of ks) mine[k] = (mine[k] || 0) + 1; store.set("sbc_mypics", mine);
         setMealTime(meal, tm); closeModal(); const g = dayPoints(rec(state.me), todayStr()) - before; render();
         toast(`📸 ${esc(meal)} logged: about ${fmt(tot)} kcal.${g > 0 ? ` <b>+${g} pts</b>` : ""}`);
       } else e.target.disabled = false;
@@ -2064,7 +2074,13 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     for (const r of Object.values(recs)) for (const k of ["foods", "quick", "water", "exercises", "sleep", "reflections", "fasts", "urges", "moments", "letters", "victories", "struggles"]) logs[k] = (logs[k] || 0) + ((r[k] || []).filter((x) => x.date >= since).length);
     // Festive standings (official weights only)
     const fr = (state.config || {}).festiveResult, fs = Object.entries(recs).map(([id, r]) => [id, festDrop(normRecord(r))]).filter(([, x]) => x).sort((a, b) => b[1].eligible - a[1].eligible || b[1].prizeKg - a[1].prizeKg);
-    return `<section class="card"><h2>💾 Download everything</h2><p class="note" style="margin-top:0">A full copy of every participant's logs and weights. Private journals, ME moments and letters are not included. Keep it somewhere safe, e.g. your laptop and Google Drive. A reminder comes every Sunday at 19:00.</p>
+    const months = challengeMonths(), cur = (months.find((x) => x.from <= todayStr() && todayStr() <= x.to) || months[0]).key;
+    return `<section class="card"><h2>📚 Monthly report for Book 2</h2><p class="note" style="margin-top:0">Data from the logs for <i>The Weight We Chose to Drop</i>. No private journals, letters or notes.</p>
+      <label>Month<select id="rmonth">${months.filter((x) => x.from <= todayStr()).map((x) => `<option value="${x.key}" ${x.key === cur ? "selected" : ""}>${esc(x.label)}</option>`).join("")}<option value="all">Whole challenge so far</option></select></label>
+      <label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="ranon" checked style="width:auto"> Use codes (P01, P02…) instead of names</label>
+      <button type="button" class="btn full" data-research="report">📖 Readable report (open, print or save as PDF)</button>
+      <div class="grid2" style="margin-top:8px"><button type="button" class="btn ghost" data-research="people">📊 One row per person (CSV)</button><button type="button" class="btn ghost" data-research="days">📅 One row per day (CSV)</button></div></section>
+    <section class="card"><h2>💾 Download everything</h2><p class="note" style="margin-top:0">A full copy of every participant's logs and weights. Private journals, ME moments and letters are not included. Keep it somewhere safe, e.g. your laptop and Google Drive. A reminder comes every Sunday at 19:00.</p>
       <div class="grid2"><button type="button" class="btn" data-export="xlsx">📊 Spreadsheet (CSV)</button><button type="button" class="btn ghost" data-export="json">🗄️ Full backup (JSON)</button></div></section>
     <section class="card"><h2>🎄 Festive result: R1 000</h2>
       ${fr ? `<p>✅ Announced on ${fmtDate(fr.date, { day: "numeric", month: "short" })}: ${fr.winners.length ? `🏆 ${fr.winners.map((id) => esc(nameOf(id))).join(" and ")}, ${fmt(fr.kg, 1)} kg` : "nobody reached 3 kg"}.</p><button type="button" class="btn ghost small" data-festreset>Undo (announce again later)</button>`
@@ -2074,6 +2090,284 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     <section class="card"><h2>📊 What people use (last 30 days)</h2><p class="note" style="margin-top:0">Page opens and how many different people opened each. Use it to decide what to keep; nothing is removed without your say.</p>
       ${rows.length ? `<table class="tbl"><tr><th>Page</th><th>Opens</th><th>People</th></tr>${rows.map(([k, x]) => `<tr><td>${esc(LABEL[k] || k)}</td><td>${x.n}</td><td>${x.who.size}</td></tr>`).join("")}</table>` : `<p>No usage counted yet. Counts arrive once a day from each phone.</p>`}
       <h3 style="margin:14px 0 6px">Entries logged</h3><table class="tbl">${Object.entries(logs).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${k}</td><td>${n}</td></tr>`).join("")}</table></section>`;
+  }
+  // ===================== v86 Report kit: charts, framework, mind map, psychology (shared by the group and personal reports) =====================
+  const RC = { navy: "#14285A", orange: "#F36F2A", yellow: "#F9B233", green: "#8DBE2D", blue: "#3AA0D9", pink: "#D81E6A" }, RCL = Object.values(RC).slice(1);
+  const rx = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const rn = (v, d = 1) => v === null || v === "" || v === undefined || Number.isNaN(v) ? "–" : Number(v).toLocaleString("en-ZA", { maximumFractionDigits: d, minimumFractionDigits: 0 }).replace(/\u00a0/g, " ");
+  function rBars(items, unit = "", max) {
+    if (!items.length) return `<p class="k">Nothing recorded yet.</p>`;
+    const m = max || Math.max(1, ...items.map((x) => Math.abs(x[1]))), h = items.length * 30 + 10;
+    return `<svg viewBox="0 0 640 ${h}" class="chart" role="img">${items.map(([l, v, c], i) => { const w = Math.max(2, (Math.abs(v) / m) * 380); return `<text x="0" y="${i * 30 + 22}" font-size="13" fill="${RC.navy}">${rx(String(l).slice(0, 28))}</text><rect x="210" y="${i * 30 + 8}" width="${w}" height="20" rx="4" fill="${c || RCL[i % 5]}"/><text x="${216 + w}" y="${i * 30 + 23}" font-size="13" fill="${RC.navy}">${rn(v)}${unit}</text>`; }).join("")}</svg>`;
+  }
+  function rLine(pts, unit = "", color = RC.orange) {
+    const P = pts.filter((p) => p[1] !== null && p[1] !== "" && p[1] !== undefined); if (P.length < 2) return `<p class="k">Needs at least two values to draw a line.</p>`;
+    const vs = P.map((p) => Number(p[1])), lo = Math.min(...vs), hi = Math.max(...vs), pad = (hi - lo) * 0.15 || 1, a = lo - pad, b = hi + pad, X = (i) => 50 + (i / Math.max(1, pts.length - 1)) * 570, Y = (v) => 190 - ((v - a) / (b - a)) * 170;
+    const idx = pts.map((p, i) => [i, p]).filter(([, p]) => P.includes(p));
+    return `<svg viewBox="0 0 640 230" class="chart" role="img"><line x1="50" y1="190" x2="620" y2="190" stroke="#ccc"/>${[a + pad, (a + b) / 2, b - pad].map((v) => `<text x="44" y="${Y(v) + 4}" font-size="11" text-anchor="end" fill="#666">${rn(v)}</text><line x1="50" x2="620" y1="${Y(v)}" y2="${Y(v)}" stroke="#eee"/>`).join("")}
+      <polyline fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" points="${idx.map(([i, p]) => `${X(i)},${Y(Number(p[1]))}`).join(" ")}"/>${idx.map(([i, p]) => `<circle cx="${X(i)}" cy="${Y(Number(p[1]))}" r="4" fill="${color}"/>`).join("")}
+      ${pts.map((p, i) => i % Math.ceil(pts.length / 7) === 0 || i === pts.length - 1 ? `<text x="${X(i)}" y="210" font-size="11" text-anchor="middle" fill="#666">${rx(p[0])}</text>` : "").join("")}<text x="620" y="226" font-size="11" text-anchor="end" fill="#666">${rx(unit)}</text></svg>`;
+  }
+  function rScatter(pts, xl, yl) {
+    if (pts.length < 3) return `<p class="k">Needs at least three people with official weigh ins.</p>`;
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x0 = Math.min(0, ...xs), x1 = Math.max(100, ...xs), y0 = Math.min(0, ...ys) - 0.5, y1 = Math.max(0, ...ys) + 0.5, X = (v) => 60 + ((v - x0) / (x1 - x0)) * 550, Y = (v) => 200 - ((v - y0) / (y1 - y0)) * 180;
+    return `<svg viewBox="0 0 640 245" class="chart" role="img"><line x1="60" y1="${Y(0)}" x2="610" y2="${Y(0)}" stroke="#bbb" stroke-dasharray="4 3"/><line x1="60" y1="20" x2="60" y2="200" stroke="#ccc"/><line x1="60" y1="200" x2="610" y2="200" stroke="#ccc"/>
+      ${pts.map(([x, y, l], i) => `<circle cx="${X(x)}" cy="${Y(y)}" r="7" fill="${RCL[i % 5]}" opacity=".85"/><text x="${X(x) + 9}" y="${Y(y) + 4}" font-size="11" fill="${RC.navy}">${rx(l)}</text>`).join("")}
+      <text x="335" y="230" font-size="12" text-anchor="middle" fill="#555">${rx(xl)}</text><text x="14" y="110" font-size="12" fill="#555" transform="rotate(-90 14 110)" text-anchor="middle">${rx(yl)}</text>
+      <text x="56" y="${Y(y1) + 4}" font-size="10" text-anchor="end" fill="#666">${rn(y1)}</text><text x="56" y="${Y(y0) + 4}" font-size="10" text-anchor="end" fill="#666">${rn(y0)}</text><text x="60" y="214" font-size="10" fill="#666">${rn(x0, 0)}</text><text x="610" y="214" font-size="10" text-anchor="end" fill="#666">${rn(x1, 0)}</text></svg>`;
+  }
+  function rCalendar(cells) { // cells: [[date, level 0..3, label]]
+    const col = ["#E8EBF2", "#F9D98A", "#F9B233", RC.green], first = new Date(cells[0][0] + "T12:00:00").getDay(), off = (first + 6) % 7;
+    return `<svg viewBox="0 0 640 ${Math.ceil((cells.length + off) / 7) * 40 + 30}" class="chart" role="img">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d, i) => `<text x="${i * 88 + 40}" y="14" font-size="12" text-anchor="middle" fill="#666">${d}</text>`).join("")}
+      ${cells.map(([d, lv, l], i) => { const j = i + off, x = (j % 7) * 88, y = Math.floor(j / 7) * 40 + 22; return `<rect x="${x + 2}" y="${y}" width="80" height="34" rx="6" fill="${col[lv]}"/><text x="${x + 42}" y="${y + 22}" font-size="12" text-anchor="middle" fill="${RC.navy}">${rx(d.slice(8))}${l ? " " + rx(l) : ""}</text>`; }).join("")}</svg>`;
+  }
+  // The Self Mastery framework: five pillars around self mastery (logo colours).
+  const PIL5 = [["nourish", "NOURISH", "Eat with purpose", RC.green], ["move", "MOVE", "Move with joy", RC.orange], ["rest", "REST", "Recover well", RC.blue], ["reflect", "REFLECT", "Know yourself", RC.yellow], ["choose", "CHOOSE", "Act with wisdom", RC.pink]];
+  const rFramework = (vals) => `<svg viewBox="0 0 640 560" class="chart" role="img">${PIL5.map(([k, n, s, c], i) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5, x = 320 + Math.cos(a) * 190, y = 280 + Math.sin(a) * 190, v = vals && vals[k];
+      const ca = Math.cos(a), sa = Math.sin(a); return `<line x1="${320 + ca * 94}" y1="${280 + sa * 94}" x2="${x - ca * 90}" y2="${y - sa * 90}" stroke="${c}" stroke-width="3" stroke-dasharray="7 6"/><circle cx="${x}" cy="${y}" r="88" fill="${c}" fill-opacity=".14" stroke="${c}" stroke-width="3"/><text x="${x}" y="${y - (v !== undefined ? 14 : 4)}" font-size="19" font-weight="700" text-anchor="middle" fill="${RC.navy}">${n}</text><text x="${x}" y="${y + (v !== undefined ? 10 : 20)}" font-size="13" text-anchor="middle" fill="${RC.navy}">${s}</text>${v !== undefined ? `<text x="${x}" y="${y + 38}" font-size="20" font-weight="700" text-anchor="middle" fill="${c}">${v === null ? "–" : v + "%"}</text>` : ""}`; }).join("")}
+    <circle cx="320" cy="280" r="92" fill="${RC.navy}"/><text x="320" y="${vals ? 262 : 276}" font-size="24" font-weight="700" text-anchor="middle" fill="#fff">SELF</text><text x="320" y="${vals ? 290 : 304}" font-size="24" font-weight="700" text-anchor="middle" fill="#fff">MASTERY</text>${vals && vals.overall !== undefined ? `<text x="320" y="324" font-size="22" font-weight="700" text-anchor="middle" fill="${RC.yellow}">${vals.overall === null ? "–" : vals.overall + "%"}</text>` : ""}</svg>`;
+  // The habit loop with the app feature at each step.
+  const rHabitLoop = () => { const S = [["1. Cue", "Morning check in, reminders, meal times", RC.blue, 320, 50], ["2. Craving", "Points, streaks, the R1 000", RC.pink, 550, 160], ["3. Response", "Log the plate, move, drink water, journal", RC.green, 320, 270], ["4. Reward", "Badges, cheers, kg lost", RC.yellow, 90, 160]];
+    return `<svg viewBox="0 0 640 330" class="chart" role="img"><defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="${RC.navy}"/></marker></defs><circle cx="320" cy="165" r="105" fill="none" stroke="${RC.navy}" stroke-width="2" stroke-dasharray="6 5"/>
+      <path d="M390 85 Q470 100 500 130" fill="none" stroke="${RC.navy}" stroke-width="2" marker-end="url(#ar)"/><path d="M500 200 Q470 240 400 255" fill="none" stroke="${RC.navy}" stroke-width="2" marker-end="url(#ar)"/><path d="M240 255 Q170 240 140 200" fill="none" stroke="${RC.navy}" stroke-width="2" marker-end="url(#ar)"/><path d="M140 130 Q170 90 250 80" fill="none" stroke="${RC.navy}" stroke-width="2" marker-end="url(#ar)"/>
+      ${S.map(([t, s, c, x, y]) => `<rect x="${x - 78}" y="${y - 32}" width="156" height="64" rx="12" fill="${c}"/><text x="${x}" y="${y - 8}" font-size="14" font-weight="700" text-anchor="middle" fill="#fff">${t}</text>${s.split(", ").reduce((a, w) => { const L = a[a.length - 1]; if ((L + ", " + w).length > 24 && L) a.push(w); else a[a.length - 1] = L ? L + ", " + w : w; return a; }, [""]).map((ln, i) => `<text x="${x}" y="${y + 10 + i * 13}" font-size="10.5" text-anchor="middle" fill="#fff">${rx(ln)}</text>`).join("")}`).join("")}
+      <text x="320" y="160" font-size="15" font-weight="700" text-anchor="middle" fill="${RC.navy}">Repeat daily</text><text x="320" y="180" font-size="12" text-anchor="middle" fill="#555">until it is automatic</text></svg>`; };
+  // Mind map: Self Mastery, its five pillars and the app features that build each one.
+  const rMindMap = () => { const L = { nourish: ["Plate pictures", "Plan meals", "Honest portions"], move: ["Steps", "Active minutes", "Festive challenge"], rest: ["Sleep", "Water", "Safe fasting"], reflect: ["Evening Stoic Mirror", "Journal and victories", "Monthly report"], choose: ["Mind game (urges)", "Daily task", "Check in first"] };
+    return `<svg viewBox="0 0 640 540" class="chart" role="img">${PIL5.map(([k, n, , c], i) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5, ca = Math.cos(a), sa = Math.sin(a), x = 320 + ca * 120, y = 262 + sa * 105, px = -sa, py = ca, sp = Math.abs(px) * 142 + Math.abs(py) * 34;
+      return `<line x1="320" y1="262" x2="${x}" y2="${y}" stroke="${c}" stroke-width="4"/>${L[k].map((l, j) => { const lx = x + ca * 95 + px * sp * (j - 1), ly = y + sa * 88 + py * sp * (j - 1); return `<line x1="${x}" y1="${y}" x2="${lx}" y2="${ly}" stroke="${c}" stroke-width="1.5" opacity=".6"/><rect x="${lx - 64}" y="${ly - 11}" width="128" height="22" rx="11" fill="#fff" stroke="${c}"/><text x="${lx}" y="${ly + 4}" font-size="10" text-anchor="middle" fill="${RC.navy}">${rx(l)}</text>`; }).join("")}<rect x="${x - 50}" y="${y - 15}" width="100" height="30" rx="15" fill="${c}"/><text x="${x}" y="${y + 5}" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">${n}</text>`; }).join("")}
+      <circle cx="320" cy="262" r="54" fill="${RC.navy}"/><text x="320" y="258" font-size="14" font-weight="700" text-anchor="middle" fill="#fff">SELF</text><text x="320" y="276" font-size="14" font-weight="700" text-anchor="middle" fill="#fff">MASTERY</text>
+      <text x="320" y="532" font-size="11" text-anchor="middle" fill="#555">Held together by the group: buddies, cheers, family view, official weigh ins</text></svg>`; };
+  const PSYCH = [
+    ["nourish", "Self monitoring", "People who record what they eat, how they move and what they weigh lose more weight than those who do not. Recording makes choices visible.", "Daily check in, plate pictures, official weigh ins, the weight must match the logs.", "Burke, L. E., Wang, J. and Sevick, M. A. (2011). Self monitoring in weight loss: a systematic review of the literature. Journal of the American Dietetic Association, 111(1), 92 to 102."],
+    ["nourish", "Implementation intentions", "Plans in the form \"if situation X, then I will do Y\" make people far more likely to act on a goal.", "Plan meals, set meal times and fasting plans.", "Gollwitzer, P. M. (1999). Implementation intentions: strong effects of simple plans. American Psychologist, 54(7), 493 to 503."],
+    ["move", "Goal setting", "Specific, challenging goals with feedback lead to better performance than vague goals.", "Step goals, active minutes, the Drop 3 kg festive goal, points and the leaderboard.", "Locke, E. A. and Latham, G. P. (2002). Building a practically useful theory of goal setting and task motivation. American Psychologist, 57(9), 705 to 717."],
+    ["rest", "Sleep and fat loss", "On the same diet, people who slept 5.5 hours lost 55% less fat than when they slept 8.5 hours, and felt hungrier.", "Sleep goal, sleep logging, water goal and safe fasting limits.", "Nedeltcheva, A. V., Kilkus, J. M., Imperial, J., Schoeller, D. A. and Penev, P. D. (2010). Insufficient sleep undermines dietary efforts to reduce adiposity. Annals of Internal Medicine, 153(7), 435 to 441."],
+    ["reflect", "Self compassion", "After breaking a diet, self compassion reduced later overeating; guilt and shame increased it.", "Evening Stoic Mirror, journal, victories wall, \"thanks for being honest\", Comeback Butterfly badge.", "Adams, C. E. and Leary, M. R. (2007). Promoting self compassionate attitudes toward eating among restrictive and guilty eaters. Journal of Social and Clinical Psychology, 26(10), 1120 to 1144."],
+    ["choose", "Urge surfing", "Noticing a craving and riding it out, without acting, reduces giving in over time.", "The Mind game: rate the urge, wait, rate again, record what helped.", "Bowen, S. and Marlatt, A. (2009). Surfing the urge: brief mindfulness based intervention for college student smokers. Psychology of Addictive Behaviors, 23(4), 666 to 671."],
+    ["choose", "Dichotomy of control", "Some things are within our power (our choices) and some are not. Progress comes from working on the first.", "Check in first each morning, the daily task, the daily Stoic thought.", "Epictetus (c. 125 CE). Enchiridion, chapter 1."],
+    ["mastery", "Habit formation", "A new behaviour took a median of 66 days to become automatic (range 18 to 254). Missing one day did not undo progress.", "Daily habits counted towards 66, streaks, a gentle restart after a missed day.", "Lally, P., van Jaarsveld, C. H. M., Potts, H. W. W. and Wardle, J. (2010). How are habits formed: modelling habit formation in the real world. European Journal of Social Psychology, 40(6), 998 to 1009."],
+    ["mastery", "Social support", "People who joined a weight programme with friends, and had team support, kept more weight off.", "Buddies, cheers, Hall of Champions, family view and group weigh ins.", "Wing, R. R. and Jeffery, R. W. (1999). Benefits of recruiting participants with friends and increasing social support for weight loss and maintenance. Journal of Consulting and Clinical Psychology, 67(1), 132 to 138."],
+  ];
+  const PNAME = { nourish: "Nourish", move: "Move", rest: "Rest", reflect: "Reflect", choose: "Choose", mastery: "Self Mastery" };
+  const rWhy = (k) => PSYCH.filter((x) => x[0] === k).map(([, p, w, a]) => `<div class="why"><b>🧠 ${rx(p)}.</b> ${rx(w)} <i>In the app:</i> ${rx(a)}</div>`).join("");
+  const rPsych = () => `<table><tr><th>Pillar</th><th>Principle</th><th>What the research says</th><th>How the app uses it</th></tr>${PSYCH.map(([k, p, w, a]) => `<tr><td>${PNAME[k]}</td><td><b>${rx(p)}</b></td><td>${rx(w)}</td><td>${rx(a)}</td></tr>`).join("")}</table><h3>References</h3><ol class="refs">${[...PSYCH].sort((a, b) => a[4].localeCompare(b[4])).map((x) => `<li>${rx(x[4])}</li>`).join("")}</ol>`;
+  const rPillarHead = (n, k, pct) => { const p = PIL5.find((x) => x[0] === k); return `<h2 style="color:${p[3]};border-color:${p[3]}">${n}. ${p[1][0] + p[1].slice(1).toLowerCase()}: ${p[2].toLowerCase()}${pct !== undefined ? ` <span style="float:right">${pct === null ? "–" : pct + "%"}</span>` : ""}</h2>`; };
+  const RCSS = `body{font:15px/1.55 Georgia,serif;color:#14285A;max-width:900px;margin:0 auto;padding:24px;background:#fff}h1{font-size:28px;margin:4px 0}h2{color:#F36F2A;border-bottom:2px solid #F9B233;padding-bottom:4px;margin-top:32px}h3{margin:18px 0 6px}.k{color:#555;font-size:13px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.tile{border:1px solid #ddd;border-radius:12px;padding:10px;text-align:center}.tile b{display:block;font-size:22px;color:#D81E6A}table{border-collapse:collapse;width:100%;font:13px Arial,sans-serif;margin:8px 0}th,td{border:1px solid #ddd;padding:5px 7px;text-align:left;vertical-align:top}th{background:#F3F5FA}
+    .chart{width:100%;height:auto;font-family:Arial,sans-serif;margin:6px 0}.cover{background:#14285A;color:#fff;border-radius:16px;padding:22px;display:flex;gap:16px;align-items:center}.cover img{width:84px;height:84px}.cover .k{color:#cfd6e6}.art{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.art img{width:62px;height:62px}
+    .cloud{text-align:center;line-height:1.5;padding:10px;border:1px dashed #ddd;border-radius:12px;margin:10px 0}.cloud span{margin:0 6px;font-weight:700}.refls{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}.refl{border-left:5px solid;border-radius:10px;background:#FBFAF6;padding:10px 12px;break-inside:avoid}.refl p{margin:6px 0;font-style:italic}.rh{display:flex;gap:8px;align-items:center}.rh span{font-size:22px}.trend{background:#F6F8FC;border-radius:10px;padding:10px;margin:8px 0}.sug{margin-top:6px}blockquote{border-left:4px solid #8DBE2D;margin:6px 0;padding:2px 12px;font-style:italic}.note{background:#FFF8E6;border:1px solid #F9B233;border-radius:8px;padding:10px;font-size:13px}.bar{background:#E8EBF2;border-radius:8px;height:14px;overflow:hidden}.bar i{display:block;height:100%;background:#8DBE2D}.refs{font-size:12.5px}
+    .why{background:#F6F8FC;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13.5px}.hab{display:grid;grid-template-columns:140px 1fr 90px;gap:8px;align-items:center;margin:6px 0;font-size:14px}@media print{body{padding:0}h2{break-after:avoid}.chart,table,.tile{break-inside:avoid}}`;
+  const rArt = (keys) => `<div class="art">${keys.map((k) => `<img src="${location.origin}/${k}" alt="">`).join("")}</div>`;
+  const rHabits = (rows) => rows.map(([l, n, pct]) => `<div class="hab"><span>${rx(l)}</span><div class="bar"><i style="width:${Math.min(100, (n / 66) * 100)}%"></i></div><span>${n} of 66${pct !== undefined ? ` · ${pct}%` : ""}</span></div>`).join("");
+  const rPage = (title, sub, body) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${rx(title)}</title><style>${RCSS}</style></head><body>
+    <div class="cover"><img src="${location.origin}/icons/icon-192.png" alt=""><div><div class="k">Stoic by Choice Biggest Loser Challenge</div><h1>${rx(title)}</h1><div class="k">${sub}</div></div></div>${body}</body></html>`;
+  const PICN = {}; // food name to picture key, for report illustrations
+  const HABIT_NAMES = { food: "🍽️ Food logged", move: "🏃🏾 Moved", water: "💧 Water goal", sleep: "😴 Sleep goal", journal: "📝 Journal" };
+  // Days each habit was done since joining (for the 66 day habit line) and this period's rate.
+  function habitCounts(r, from, to) {
+    const out = {}, t = todayStr(); for (const k of HABIT_KEYS) out[k] = { all: 0, m: 0, days: 0 };
+    const start = (r.profile && r.profile.joinedDate) || challengeMonths()[0].from;
+    for (let d = start; d <= t; d = addDays(d, 1)) { const h = habitsOn(r, d), inM = d >= from && d <= to; if (inM) for (const k of HABIT_KEYS) out[k].days++; for (const k of HABIT_KEYS) if (h[k]) { out[k].all++; if (inM) out[k].m++; } }
+    return out;
+  }
+  // Multi line chart (habit trends): series [[name, color, values]] over labels.
+  function rMulti(series, labels, unit = "%") {
+    if (labels.length < 2) return `<p class="k">Trends appear after two weeks of logging.</p>`;
+    const X = (i) => 50 + (i / (labels.length - 1)) * 560, Y = (v) => 200 - (v / 100) * 180;
+    return `<svg viewBox="0 0 640 260" class="chart" role="img">${[0, 50, 100].map((v) => `<line x1="50" x2="610" y1="${Y(v)}" y2="${Y(v)}" stroke="#eee"/><text x="44" y="${Y(v) + 4}" font-size="11" text-anchor="end" fill="#666">${v}${unit}</text>`).join("")}
+      ${series.map(([n, c, vs]) => { const P = vs.map((v, i) => [i, v]).filter(([, v]) => v !== null); return P.length ? `<polyline fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round" points="${P.map(([i, v]) => `${X(i)},${Y(v)}`).join(" ")}"/>${P.map(([i, v]) => `<circle cx="${X(i)}" cy="${Y(v)}" r="3.5" fill="${c}"/>`).join("")}` : ""; }).join("")}
+      ${labels.map((l, i) => `<text x="${X(i)}" y="218" font-size="10.5" text-anchor="middle" fill="#666">${rx(l)}</text>`).join("")}
+      ${series.map(([n, c], i) => `<rect x="${50 + i * 115}" y="236" width="12" height="12" rx="3" fill="${c}"/><text x="${66 + i * 115}" y="246" font-size="11.5" fill="${RC.navy}">${rx(n)}</text>`).join("")}</svg>`;
+  }
+  // Weekly pillar rates since joining (or the challenge start), for habit formation trends.
+  function weeklyPillars(r, to) {
+    const start = E.startOf ? E.startOf(r) : (r.profile.joinedDate || challengeMonths()[0].from), weeks = [];
+    for (let d = start; d <= to; d = addDays(d, 7)) { const e = addDays(d, 6) < to ? addDays(d, 6) : to, p = pillars(r, d, e); weeks.push({ from: d, label: fmtDate(d, { day: "numeric", month: "short" }), p: Object.fromEntries(p.map((x) => [x.k, x.pct])) }); }
+    return weeks;
+  }
+  // Is a habit forming? Compare the last two weeks with the two before.
+  function trendOf(vals) {
+    const v = vals.filter((x) => x !== null); if (v.length < 2) return { k: "new", label: "Too early to tell", icon: "🌱" };
+    const last = v.slice(-2), prev = v.slice(-4, -2).length ? v.slice(-4, -2) : v.slice(0, 1), m = (a) => a.reduce((x, y) => x + y, 0) / a.length, L = m(last), D = L - m(prev);
+    if (L >= 70 && D > -10) return { k: "formed", label: "Strong and holding", icon: "🏆", L, D };
+    if (D >= 10) return { k: "forming", label: "Forming: rising", icon: "📈", L, D };
+    if (D <= -10) return { k: "slipping", label: "Slipping: falling", icon: "📉", L, D };
+    return { k: L >= 40 ? "steady" : "stuck", label: L >= 40 ? "Steady" : "Not yet forming", icon: L >= 40 ? "➡️" : "🧱", L, D };
+  }
+  const SUG = {
+    nourish: { formed: "Keep the routine and protect it on weekends and at functions: photograph the plate before the first bite.", forming: "It is working. Log at the table, not later, so it becomes part of eating.", slipping: "Make it tiny again: log just breakfast for 7 days, then add lunch.", steady: "Pick one meal to plan the night before (if it is 13:00, then I eat my planned lunch).", stuck: "Start with one picture a day, straight after the meal. Pair it with something you already do, like washing your plate.", new: "Log every meal for the next 14 days to set the base line." },
+    move: { formed: "Raise the bar gently: add 1 000 steps or 10 minutes a week.", forming: "Same time, same place each day makes it automatic faster.", slipping: "Shrink it: a 10 minute walk after supper still counts and keeps the chain alive.", steady: "Book movement like a meeting: if it is 17:30, then I walk.", stuck: "Start with 2 minutes: put on your shoes and step outside. Showing up is the habit.", new: "Log your steps daily for two weeks to find your starting point." },
+    rest: { formed: "Guard bedtime on weekends too; sleep protects fat loss.", forming: "Keep the same lights out time; it is starting to stick.", slipping: "Screens off 30 minutes before bed and a glass of water on waking.", steady: "Set a phone alarm for bedtime, not only for waking up.", stuck: "Aim for 7 hours on 3 nights this week, and 8 glasses of water with meals.", new: "Log sleep and water for 14 days to see your pattern." },
+    reflect: { formed: "Use your reflections: reread one from a month ago and see how far you have come.", forming: "The Evening Stoic Mirror is becoming a ritual. Keep it to three honest lines.", slipping: "One line is enough tonight: what went well, and one thing to do better.", steady: "Write the moment it happens: tap a victory, however small.", stuck: "Tie the Mirror to brushing your teeth at night.", new: "Try the Evening Stoic Mirror for 7 nights." },
+    choose: { formed: "You choose well under pressure. Help a buddy with what works for you.", forming: "Every urge you surf weakens the next one. Keep logging them.", slipping: "Plan for your danger hour: if it is after 21:00, then tea and bed.", steady: "Name the trigger each time; patterns show you where to plan.", stuck: "Next craving: wait 10 minutes and drink water first, then decide.", new: "Use the Mind game the next time a craving hits." },
+  };
+  const MOODV = { great: 5, good: 4, okay: 3, low: 2, tough: 1 }, MOODE = { great: "😀", good: "🙂", okay: "😐", low: "😔", tough: "😣" };
+  const STOP = new Set("the a an and or but i i'm im to of in on at for with my me was is it this that be have had not so just today today's very did do went more less than from as are we our you your about will would could can got get been when then also too all".split(" "));
+  function rWords(texts) {
+    const n = {}; for (const t of texts) for (const w of String(t || "").toLowerCase().match(/[a-z']{3,}/g) || []) if (!STOP.has(w)) n[w] = (n[w] || 0) + 1;
+    const top = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 24); if (top.length < 4) return "";
+    const mx = top[0][1]; return `<div class="cloud">${top.sort(() => 0.5 - Math.random()).map(([w, c], i) => `<span style="font-size:${13 + (c / mx) * 22}px;color:${RCL[i % 5]}">${rx(w)}</span>`).join(" ")}</div>`;
+  }
+  const rRefl = (list, who) => list.length ? `<div class="refls">${list.map((x) => `<div class="refl" style="border-color:${x.prompt === "Evening Stoic Mirror" ? RC.navy : RC.yellow}"><div class="rh"><span>${MOODE[x.mood] || "📝"}</span><small>${rx(fmtDate(x.date, { weekday: "short", day: "numeric", month: "short" }))}${who ? " · " + rx(who(x)) : ""}${x.prompt ? " · " + rx(x.prompt) : ""}</small></div>${x.text ? `<p>${rx(x.text)}</p>` : ""}${(x.checks || []).length ? `<small class="k">✔ ${rx(x.checks.join(", "))}</small>` : ""}</div>`).join("")}</div>` : `<p class="k">No written reflections this month.</p>`;
+  function rTrendBlock(weeks, k) {
+    const vals = weeks.map((w) => w.p[k]), tr = trendOf(vals), p = PIL5.find((x) => x[0] === k);
+    return { tr, html: `<div class="trend"><b style="color:${p[3]}">${tr.icon} ${rx(tr.label)}</b>${tr.L !== undefined ? ` <span class="k">last two weeks ${Math.round(tr.L)}%${tr.D ? `, ${tr.D > 0 ? "up" : "down"} ${Math.abs(Math.round(tr.D))} points` : ""}</span>` : ""}<div class="sug">💡 ${rx(SUG[k][tr.k])}</div></div>` };
+  }
+  // Personal monthly report, structured by the Self Mastery framework.
+  function myReportHTML(id, mKey) {
+    const r = rec(id), months = challengeMonths(), M = months.find((x) => x.key === mKey) || months[0], to = M.to < todayStr() ? M.to : todayStr(), minor = isMinor(r), first = nameOf(id).split(" ")[0];
+    const dates = []; for (let d = M.from; d <= to; d = addDays(d, 1)) if (!E.beforeJoin(r, d)) dates.push(d);
+    if (!dates.length) return rPage(`${first}'s monthly report`, rx(M.label), `<p>No days in this month yet.</p>`);
+    const inM = (x) => x.date >= M.from && x.date <= to, lbl = (d) => fmtDate(d, { day: "numeric", month: "short" });
+    const ws = (r.weights || []).filter(inM).sort((a, b) => a.date.localeCompare(b.date)), off = ws.filter((w) => w.verified);
+    const before = (r.weights || []).filter((w) => w.verified && w.date < M.from).sort((a, b) => a.date.localeCompare(b.date)).slice(-1)[0], w0 = before || off[0], w1 = off.slice(-1)[0], kg = w0 && w1 && w0 !== w1 ? Math.round((w0.kg - w1.kg) * 10) / 10 : null;
+    let ci = 0, pts = 0; const cal = [], kcLine = [], minLine = [], stepLine = [], sleepLine = [], waterLine = [], moodLine = [];
+    for (const d of dates) { const st = dayStatus(r, d), sc = scorecard(r, d), lv = !st.checkin ? 0 : sc.max && sc.earned / sc.max >= 0.75 ? 3 : sc.earned / (sc.max || 1) >= 0.4 ? 2 : 1, tot = dayTotals(r, d).eaten, sl = sleepOn(r, d), rf = (r.reflections || []).find((x) => x.date === d && x.mood);
+      ci += st.checkin ? 1 : 0; pts += dayPoints(r, d); cal.push([d, lv, ""]); kcLine.push([lbl(d), tot || null]); minLine.push([lbl(d), activeMinutes(r, d)]); stepLine.push([lbl(d), daySteps(r, d) || null]); sleepLine.push([lbl(d), sl ? sl.hours : null]); waterLine.push([lbl(d), glasses(r, d) || null]); moodLine.push([lbl(d), rf ? MOODV[rf.mood] : null]); }
+    const pil = pillars(r, M.from, to), P = Object.fromEntries(pil.map((x) => [x.k, x.pct])), known = pil.filter((x) => x.pct !== null), overall = known.length ? Math.round(known.reduce((a, x) => a + x.pct, 0) / known.length) : null;
+    const weeks = weeklyPillars(r, to), hc = habitCounts(r, M.from, to), urges = (r.urges || []).filter(inM), strug = (r.struggles || []).filter((x) => inM(x) && x.kind !== "better"), vic = (r.victories || []).filter(inM);
+    const refl = (r.reflections || []).filter((x) => inM(x) && (x.text || (x.checks || []).length)).sort((a, b) => b.date.localeCompare(a.date)), mr = (r.monthrefl || []).filter((x) => x.month === M.from.slice(0, 7) || x.month === to.slice(0, 7)).slice(-1)[0];
+    const foodsN = {}; for (const f of (r.foods || []).filter(inM)) { const k = (FOOD_BY_ID[f.foodId] || {}).name || f.name; foodsN[k] = (foodsN[k] || 0) + 1; PICN[k] = PICN[k] || f.pic || PIC_OF_FOOD[f.foodId]; } for (const q of (r.quick || []).filter((x) => inM(x) && x.items)) for (const [k, n] of Object.entries(q.items)) { const nm = (JUNIOR_FOOD[k] || [])[1] || k; foodsN[nm] = (foodsN[nm] || 0) + n; PICN[nm] = k; }
+    const topF = Object.entries(foodsN).sort((a, b) => b[1] - a[1]).slice(0, 8), fasts = (r.fasts || []).filter((x) => x.end && x.end.slice(0, 10) >= M.from && x.end.slice(0, 10) <= to);
+    const earned = (() => { try { return Object.entries(badgeHistory(r) || {}).filter(([, v]) => v && v.n && v.last >= M.from && v.first <= to).map(([k]) => k); } catch { return []; } })();
+    const avg = (a) => { const v = a.map((x) => x[1]).filter((x) => x !== null); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
+    const T = Object.fromEntries(PIL5.map(([k]) => [k, rTrendBlock(weeks, k)]));
+    const body = `<h2>Self Mastery this month</h2><p>The five pillars hold up Self Mastery. Each percentage is the share of your recorded days on which that pillar's goal was met.</p>${rFramework({ ...P, overall })}
+      <div class="grid"><div class="tile"><b>${ci} of ${dates.length}</b>days checked in</div><div class="tile"><b>${rn(pts, 0)}</b>points earned</div><div class="tile"><b>${kg === null ? "–" : kg >= 0 ? rn(kg) + " kg" : "+" + rn(-kg) + " kg"}</b>${kg === null ? "official change (needs 2 weigh ins)" : kg >= 0 ? "lost on official weigh ins" : "gained on official weigh ins"}</div><div class="tile"><b>${earned.length}</b>badges earned</div></div>
+      <h3>My days</h3><p class="k">Grey: no check in · light: checked in · gold: good day · green: great day (75% of points or more).</p>${rCalendar(cal)}
+      ${ws.length >= 2 ? `<h3>My weight</h3>${rLine(ws.map((w) => [lbl(w.date), w.kg]), "kg (home and official)", RC.navy)}` : ""}
+      <h2>Habit formation: is it becoming automatic?</h2><p>Each line is one pillar, week by week since you joined. Rising lines are habits forming; falling lines need attention. A habit takes a median of 66 days to become automatic (Lally and colleagues, 2010).</p>
+      ${rMulti(PIL5.map(([k, n, , c]) => [n[0] + n.slice(1).toLowerCase(), c, weeks.map((w) => w.p[k])]), weeks.map((w) => w.label))}
+      ${rHabits(HABIT_KEYS.map((k) => [HABIT_NAMES[k], hc[k].all, hc[k].days ? Math.round((hc[k].m / hc[k].days) * 100) : 0]))}<p class="k">Bars: days done since joining, out of 66. Percentage: share of this month's days.</p>
+      ${rPillarHead(1, "nourish", P.nourish)}${T.nourish.html}
+      ${topF.length ? `${rArt(topF.map(([n]) => PICN[n]).filter(Boolean).map((k) => `foods/${k}.svg`))}<h3>What I ate most</h3>${rBars(topF.map(([n, c], i) => [n, c, RCL[i % 5]]), " times")}` : `<p class="k">No food logged this month.</p>`}
+      ${!minor && kcLine.some((x) => x[1]) ? `<h3>Calories on logged days</h3>${rLine(kcLine, "kcal", RC.green)}` : ""}${rWhy("nourish")}
+      ${rPillarHead(2, "move", P.move)}${T.move.html}<h3>Active minutes each day</h3>${rLine(minLine, "minutes", RC.orange)}${stepLine.filter((x) => x[1]).length >= 2 ? `<h3>Steps</h3>${rLine(stepLine, "steps", RC.orange)}` : ""}${rWhy("move")}
+      ${rPillarHead(3, "rest", P.rest)}${T.rest.html}<div class="grid"><div class="tile"><b>${rn(avg(sleepLine))}</b>average hours of sleep</div><div class="tile"><b>${rn(avg(waterLine))}</b>average glasses of water</div><div class="tile"><b>${fasts.length}</b>fasts completed</div></div>
+      ${sleepLine.filter((x) => x[1]).length >= 2 ? `<h3>Sleep</h3>${rLine(sleepLine, "hours", RC.blue)}` : ""}${rWhy("rest")}
+      ${rPillarHead(4, "reflect", P.reflect)}${T.reflect.html}${moodLine.filter((x) => x[1]).length >= 2 ? `<h3>My mood (1 tough to 5 great)</h3>${rLine(moodLine, "mood", RC.yellow)}` : ""}
+      ${rWords(refl.map((x) => x.text))}<h3>My reflections</h3>${rRefl(refl.slice(0, 40))}
+      ${mr ? `<h3>My month reflection</h3><div class="refls">${[mr.a1, mr.a2, mr.a3, mr.a4].filter(Boolean).map((a) => `<div class="refl" style="border-color:${RC.pink}"><p>${rx(a)}</p></div>`).join("")}</div>` : ""}
+      ${vic.length ? `<h3>My victories</h3><div class="refls">${vic.map((v) => `<div class="refl" style="border-color:${RC.green}"><div class="rh"><span>🏅</span><small>${rx(fmtDate(v.date, { day: "numeric", month: "short" }))}</small></div><p>${rx(v.text)}</p></div>`).join("")}</div>` : ""}${rWhy("reflect")}
+      ${rPillarHead(5, "choose", P.choose)}${T.choose.html}<div class="grid"><div class="tile"><b>${urges.length}</b>temptations faced</div><div class="tile"><b>${urges.filter((u) => u.won).length}</b>resisted</div><div class="tile"><b>${strug.length}</b>times I asked for help</div></div>${rWhy("choose")}
+      ${earned.length ? `<h2>Badges earned this month</h2>${rArt(earned.filter((k) => BADGE_ART[k]).map((k) => `badges/${k}.${BADGE_ART[k].ext || "webp"}`))}` : ""}
+      <h2>My next steps</h2><ol>${PIL5.map(([k, n]) => [k, n, T[k].tr]).sort((a, b) => ({ slipping: 0, stuck: 1, new: 2, steady: 3, forming: 4, formed: 5 }[a[2].k] - { slipping: 0, stuck: 1, new: 2, steady: 3, forming: 4, formed: 5 }[b[2].k])).slice(0, 3).map(([k, n, tr]) => `<li><b>${n[0] + n.slice(1).toLowerCase()}</b> (${rx(tr.label.toLowerCase())}): ${rx(SUG[k][tr.k])}</li>`).join("")}</ol>
+      <h2>The thinking behind the app</h2><h3>How a habit forms</h3>${rHabitLoop()}<h3>The app at a glance</h3>${rMindMap()}${rPsych()}
+      <p class="note">This report is private to you. ${rx(first)}, every check in is a vote for the person you are becoming.</p>`;
+    return rPage(`${first}'s monthly report`, `${rx(M.label)} · prepared ${rx(fmtDate(todayStr(), { day: "numeric", month: "long", year: "numeric" }))}`, body);
+  }
+  function viewMyReport() {
+    const months = challengeMonths().filter((x) => x.from <= todayStr()), cur = state.reportMonth || (months.find((x) => x.to >= todayStr()) || months[months.length - 1]).key;
+    return `<section class="card"><div class="row between wrap"><h2>📅 My monthly report</h2><button type="button" class="btn ghost small" data-go="me">← Progress</button></div>
+      <label>Month<select id="myrMonth">${months.map((x) => `<option value="${x.key}" ${x.key === cur ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label>
+      <button type="button" class="btn full" data-myrdl>⬇️ Download my report</button><p class="note">Open the download and use Print to save it as a PDF.</p>
+      ${isMinor(rec(state.me)) ? "" : `<label class="row bookok" style="gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="bookOk" ${rec(state.me).profile.bookConsent ? "checked" : ""} style="width:auto;margin-top:4px"><span><b>📚 Share my reflections for the book</b><br><small>Dr Benadette may quote my journal and month reflections, without my name, in articles and Book 2 of <i>The Weight We Chose to Drop</i>. I can switch this off at any time.</small></span></label>`}</section>
+      <iframe id="myrFrame" class="reportframe" title="My monthly report" sandbox="allow-same-origin"></iframe>`;
+  }
+  // ===================== v86 Monthly research report (Book 2: The Weight We Chose to Drop) =====================
+  // Built from the logs only: no private journals, ME moments, letters or written notes. Codes replace names unless the admin unticks it.
+  function researchData(mKey, anon) {
+    const A = state.admin || {}, recs = A.records || {}, M = mKey === "all" ? { key: "all", from: challengeMonths()[0].from, to: challengeMonths().slice(-1)[0].to, label: "Whole challenge" } : challengeMonths().find((x) => x.key === mKey);
+    const to = M.to < todayStr() ? M.to : todayStr(), dates = []; for (let d = M.from; d <= to; d = addDays(d, 1)) dates.push(d);
+    const ids = Object.keys(recs).filter((id) => (recs[id].weights || []).length || (recs[id].checkins || []).length).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+    const code = (id) => anon ? "P" + String(ids.indexOf(id) + 1).padStart(2, "0") : nameOf(id);
+    const people = [], days = [], foodsN = {}, strug = {}, urgeK = {}, urgeT = {}, urgeH = { "Morning (5 to 12)": [0, 0], "Afternoon (12 to 17)": [0, 0], "Evening (17 to 21)": [0, 0], "Night (21 to 5)": [0, 0] }, wk = { weekday: [], weekend: [] }, wins = [];
+    const band = (t) => { const h = Number(String(t || "12").slice(0, 2)); return h >= 5 && h < 12 ? "Morning (5 to 12)" : h < 17 && h >= 12 ? "Afternoon (12 to 17)" : h < 21 && h >= 17 ? "Evening (17 to 21)" : "Night (21 to 5)"; };
+    for (const id of ids) {
+      const r = rec(id), minor = isMinor(r), inM = (x) => x.date >= M.from && x.date <= to;
+      const off = (r.weights || []).filter((w) => w.verified).sort((a, b) => a.date.localeCompare(b.date));
+      const before = off.filter((w) => w.date < M.from && w.date >= addDays(M.from, -8)).slice(-1)[0], within = off.filter(inM);
+      const w0 = before || within[0], w1 = within.slice(-1)[0], kg = w0 && w1 && w1 !== w0 ? Math.round((w0.kg - w1.kg) * 10) / 10 : null;
+      let ci = 0, food = 0, onplan = 0, kc = [], mins = 0, steps = [], water = [], sleep = [], flags = 0, pts = 0, fastH = 0, fastN = 0, active = 0;
+      for (const d of dates) {
+        if (E.beforeJoin(r, d)) continue; active++;
+        const st = dayStatus(r, d), e = eating(r, d), tot = dayTotals(r, d).eaten, m = activeMinutes(r, d), s = daySteps(r, d), g = glasses(r, d), sl = sleepOn(r, d), p = dayPoints(r, d), fs = fastsOn(r, d);
+        const hasFood = (r.foods || []).some((f) => f.date === d) || ["breakfast", "lunch", "dinner", "snack", "food"].some((k) => quickOn(r, d, k));
+        ci += st.checkin ? 1 : 0; food += hasFood ? 1 : 0; onplan += hasFood && e.enough && !e.flags.length ? 1 : 0; flags += e.flags.length; mins += m; pts += p; fastN += fs.length; fastH += fs.reduce((a, x) => a + x.hours, 0);
+        if (!minor && tot > 0) { kc.push(tot); (["Sat", "Sun"].includes(dow(d)) || [0, 6].includes(new Date(d + "T12:00:00").getDay()) ? wk.weekend : wk.weekday).push(tot); }
+        if (s) steps.push(s); if (g) water.push(g); if (sl) sleep.push(sl.hours);
+        const wd = off.find((w) => w.date === d);
+        days.push([code(id), minor ? "child" : "adult", d, st.checkin ? 1 : 0, hasFood ? 1 : 0, !minor && tot ? tot : "", e.meals, e.flags.length, m, s || "", g || "", sl ? sl.hours : "", fs.reduce((a, x) => a + x.hours, 0) || "", wd ? wd.kg : "", p]);
+      }
+      for (const f of (r.foods || []).filter(inM)) { const k = (FOOD_BY_ID[f.foodId] || {}).name || (f.mixed ? "Mixed plate (estimate)" : f.custom ? "Own food" : f.name); foodsN[k] = (foodsN[k] || 0) + 1; PICN[k] = PICN[k] || f.pic || PIC_OF_FOOD[f.foodId]; }
+      for (const q of (r.quick || []).filter((x) => inM(x) && x.items)) for (const [k, n] of Object.entries(q.items)) { const nm = (JUNIOR_FOOD[k] || [])[1] || k; foodsN[nm] = (foodsN[nm] || 0) + n; PICN[nm] = k; }
+      for (const s of (r.struggles || []).filter((x) => inM(x) && x.kind !== "better")) strug[s.kind] = (strug[s.kind] || 0) + 1;
+      for (const u of (r.urges || []).filter(inM)) { urgeK[u.kind] = urgeK[u.kind] || [0, 0]; urgeK[u.kind][0]++; urgeK[u.kind][1] += u.won ? 1 : 0; if (u.trigger) urgeT[u.trigger] = (urgeT[u.trigger] || 0) + 1; const b = urgeH[band(u.time)]; b[0]++; b[1] += u.won ? 1 : 0; }
+      for (const v of (r.victories || []).filter((x) => inM(x) && x.share)) wins.push(v.text);
+      const avg = (a) => a.length ? Math.round((a.reduce((x, y) => x + y, 0) / a.length) * 10) / 10 : "";
+      const urges = (r.urges || []).filter(inM);
+      people.push({ code: code(id), group: minor ? "child" : "adult", sex: r.profile.sex || "", age: r.profile.age || "", days: active, checkinPct: active ? Math.round((ci / active) * 100) : 0, foodPct: active ? Math.round((food / active) * 100) : 0, onplanPct: food ? Math.round((onplan / food) * 100) : 0,
+        startKg: w0 ? w0.kg : "", endKg: w1 ? w1.kg : "", lostKg: kg ?? "", lostPct: kg !== null && w0 ? Math.round((kg / w0.kg) * 1000) / 10 : "", avgKcal: avg(kc), flags, activeMin: mins, avgSteps: avg(steps), avgGlasses: avg(water), avgSleep: avg(sleep), fasts: fastN, fastHours: Math.round(fastH * 10) / 10,
+        struggles: (r.struggles || []).filter((x) => inM(x) && x.kind !== "better").length, urges: urges.length, urgesWon: urges.filter((u) => u.won).length, points: pts });
+    }
+    const withKg = people.filter((p) => p.lostKg !== "");
+    const pear = (xs, ys) => { const n = xs.length; if (n < 4) return null; const mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n; let sxy = 0, sxx = 0, syy = 0; for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; } return sxx && syy ? Math.round((sxy / Math.sqrt(sxx * syy)) * 100) / 100 : null; };
+    const tert = [...withKg].sort((a, b) => b.foodPct - a.foodPct), third = Math.max(1, Math.floor(tert.length / 3)), mean = (a, k) => a.length ? Math.round((a.reduce((x, p) => x + Number(p[k]), 0) / a.length) * 10) / 10 : null;
+    const group = { month: M.label, from: M.from, to, people: people.length, adults: people.filter((p) => p.group === "adult").length, children: people.filter((p) => p.group === "child").length, weighed: withKg.length,
+      totalKg: Math.round(withKg.reduce((a, p) => a + p.lostKg, 0) * 10) / 10, meanKg: mean(withKg, "lostKg"), meanPct: mean(withKg, "lostPct"), lost: withKg.filter((p) => p.lostKg > 0).length, gained: withKg.filter((p) => p.lostKg < 0).length,
+      checkin: mean(people, "checkinPct"), food: mean(people, "foodPct"), rFood: pear(withKg.map((p) => p.foodPct), withKg.map((p) => p.lostPct)), rCheck: pear(withKg.map((p) => p.checkinPct), withKg.map((p) => p.lostPct)), rMove: pear(withKg.map((p) => p.activeMin), withKg.map((p) => p.lostPct)),
+      topLog: tert.length >= 3 ? mean(tert.slice(0, third), "lostPct") : null, lowLog: tert.length >= 3 ? mean(tert.slice(-third), "lostPct") : null,
+      wkday: wk.weekday.length ? Math.round(wk.weekday.reduce((a, b) => a + b, 0) / wk.weekday.length) : null, wkend: wk.weekend.length ? Math.round(wk.weekend.reduce((a, b) => a + b, 0) / wk.weekend.length) : null };
+    return { M, group, people, days, foods: Object.entries(foodsN).sort((a, b) => b[1] - a[1]).slice(0, 15), strug: Object.entries(strug).sort((a, b) => b[1] - a[1]), urgeK: Object.entries(urgeK).sort((a, b) => b[1][0] - a[1][0]), urgeT: Object.entries(urgeT).sort((a, b) => b[1] - a[1]), urgeH: Object.entries(urgeH), wins };
+  }
+  function researchExport(kind, mKey, anon) {
+    const R = researchData(mKey, anon), slug = (mKey === "all" ? "whole-challenge" : "month-" + R.M.n) + "-" + todayStr();
+    const dl = (name, text, type) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); };
+    const q = (v) => { const s = v === null || v === undefined ? "" : String(v); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    if (kind === "people") { const cols = Object.keys(R.people[0] || { code: "" }); return dl(`book2-people-${slug}.csv`, "\ufeff" + [cols.join(","), ...R.people.map((p) => cols.map((c) => q(p[c])).join(","))].join("\n"), "text/csv"); }
+    if (kind === "days") return dl(`book2-days-${slug}.csv`, "\ufeff" + [["person", "group", "date", "checked_in", "food_logged", "kcal_eaten", "meals", "flags", "active_min", "steps", "water_glasses", "sleep_h", "fast_h", "official_kg", "points"].join(","), ...R.days.map((x) => x.map(q).join(","))].join("\n"), "text/csv");
+    const mean = (a, k) => a.length ? Math.round((a.reduce((x, p) => x + Number(p[k]), 0) / a.length) * 10) / 10 : null;
+    const G = R.group, e = (s) => rx(s), num = (v, d = 1) => rn(v, d);
+    const rTxt = (r) => r === null ? "not enough people weighed yet (needs 4 or more)" : `r = ${String(r).replace(".", ",")} (${Math.abs(r) >= 0.5 ? "strong" : Math.abs(r) >= 0.3 ? "moderate" : "weak"}${r < 0 ? ", negative" : ""})`;
+    const SL = { cravings: "Cravings", tired: "Tired", mood: "Low mood", time: "No time", motivation: "Motivation", hungry: "Hunger", pain: "Pain or illness", scale: "Scale not moving", other: "Other" };
+    const UL = { sweets: "Sweets", chips: "Chips", takeaway: "Takeaway", seconds: "Second helpings", late: "Late night eating", fasthunger: "Hunger while fasting", boredom: "Boredom eating", skipmove: "Skipping exercise" };
+    const tbl = (head, rows) => `<table><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table>`;
+    const recs = (state.admin || {}).records || {}, ids = Object.keys(recs).filter((id) => (recs[id].weights || []).length || (recs[id].checkins || []).length).sort((a, b) => nameOf(a).localeCompare(nameOf(b))), code = (id) => anon ? "P" + String(ids.indexOf(id) + 1).padStart(2, "0") : nameOf(id);
+    // Pillars per person and the group's weekly pillar trends
+    const PP = {}, wk = {}; for (const id of ids) { const r = rec(id); PP[id] = Object.fromEntries(pillars(r, R.M.from, G.to).map((x) => [x.k, x.pct])); for (const w of weeklyPillars(r, G.to)) { const o = wk[w.from] || (wk[w.from] = { label: w.label, s: {}, n: {} }); for (const [k] of PIL5) if (w.p[k] !== null) { o.s[k] = (o.s[k] || 0) + w.p[k]; o.n[k] = (o.n[k] || 0) + 1; } } }
+    const weeks = Object.keys(wk).sort().filter((d) => d >= addDays(R.M.from, -42)).map((d) => ({ from: d, label: wk[d].label, p: Object.fromEntries(PIL5.map(([k]) => [k, wk[d].n[k] ? Math.round(wk[d].s[k] / wk[d].n[k]) : null])) }));
+    const gp = Object.fromEntries(PIL5.map(([k]) => { const v = ids.map((id) => PP[id][k]).filter((x) => x !== null && x !== undefined); return [k, v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null]; }));
+    const gk = Object.values(gp).filter((x) => x !== null), gOverall = gk.length ? Math.round(gk.reduce((a, b) => a + b, 0) / gk.length) : null;
+    const T = Object.fromEntries(PIL5.map(([k]) => [k, rTrendBlock(weeks, k)]));
+    const pillarBars = (k) => rBars(ids.filter((id) => PP[id][k] !== null && PP[id][k] !== undefined).map((id) => [code(id), PP[id][k], PIL5.find((x) => x[0] === k)[3]]).sort((a, b) => b[1] - a[1]), "%", 100);
+    // Reflections: only adults who switched on sharing for the book; codes unless the admin chose names.
+    const refl = [], mrs = []; for (const id of ids) { const r = recs[id]; if (!(r.profile && r.profile.bookConsent)) continue; for (const x of r.reflections || []) if (x.date >= R.M.from && x.date <= G.to && (x.text || "").trim()) refl.push({ ...x, who: code(id) }); for (const m of r.monthrefl || []) if (m.month === R.M.from.slice(0, 7) || m.month === G.to.slice(0, 7)) mrs.push({ ...m, who: code(id) }); }
+    refl.sort((a, b) => b.date.localeCompare(a.date)); const consenting = ids.filter((id) => recs[id].profile && recs[id].profile.bookConsent).length;
+    const moods = {}; for (const id of ids) for (const x of recs[id].reflections || []) if (x.mood && x.date >= R.M.from && x.date <= G.to) moods[x.mood] = (moods[x.mood] || 0) + 1;
+    const byDay = {}; for (const x of R.days) { const b = byDay[x[2]] || (byDay[x[2]] = [0, 0]); b[0]++; b[1] += x[3]; }
+    const ciLine = Object.keys(byDay).sort().map((d) => [fmtDate(d, { day: "numeric", month: "short" }), Math.round((byDay[d][1] / byDay[d][0]) * 100)]);
+    const kgBars = R.people.filter((p) => p.lostKg !== "").sort((a, b) => b.lostKg - a.lostKg).map((p) => [p.code, p.lostKg, p.lostKg >= 0 ? RC.green : RC.pink]);
+    const ord = { slipping: 0, stuck: 1, new: 2, steady: 3, forming: 4, formed: 5 };
+    const body = `<h2>Self Mastery: the group this month</h2><p>The report follows the Self Mastery framework: five pillars that together build self mastery. Each percentage is the average share of recorded days on which a pillar's goal was met.</p>${rFramework({ ...gp, overall: gOverall })}
+      <div class="grid"><div class="tile"><b>${G.people}</b>participants<br><span class="k">${G.adults} adults, ${G.children} children</span></div><div class="tile"><b>${num(G.totalKg)} kg</b>lost together<br><span class="k">${G.weighed} with official weigh ins</span></div><div class="tile"><b>${num(G.meanPct)}%</b>average body weight change<br><span class="k">${G.lost} lost, ${G.gained} gained</span></div><div class="tile"><b>${num(G.checkin, 0)}%</b>of days checked in</div></div>
+      ${rArt(["badges/crown-day.webp", "badges/roaring-lion.webp", "badges/hydration-hero.webp", "badges/sneaker-superstar.webp", "badges/zen-master.webp", "badges/comeback-butterfly.webp"])}
+      <h3>Daily check in rate (% of the group)</h3>${rLine(ciLine, "% checked in", RC.navy)}
+      <h2>Habit formation across the group</h2><p>Average pillar scores week by week. Rising lines show habits forming; falling lines show where the group is slipping. Median time to automaticity is 66 days (Lally and colleagues, 2010).</p>
+      ${rMulti(PIL5.map(([k, n, , c]) => [n[0] + n.slice(1).toLowerCase(), c, weeks.map((w) => w.p[k])]), weeks.map((w) => w.label))}
+      ${rPillarHead(1, "nourish", gp.nourish)}${T.nourish.html}${pillarBars("nourish")}<p>Food was logged on <b>${num(G.food, 0)}%</b> of days.${G.wkday && G.wkend ? ` Adults ate an average of <b>${rn(G.wkday, 0)} kcal</b> on logged weekdays and <b>${rn(G.wkend, 0)} kcal</b> on weekend days.` : ""}</p>
+      ${rArt(R.foods.map(([n]) => PICN[n]).filter(Boolean).slice(0, 8).map((k) => `foods/${k}.svg`))}<h3>What people ate most</h3>${rBars(R.foods.map(([k, n], i) => [k, n, RCL[i % 5]]), " times")}${rWhy("nourish")}
+      ${rPillarHead(2, "move", gp.move)}${T.move.html}${pillarBars("move")}${rWhy("move")}
+      ${rPillarHead(3, "rest", gp.rest)}${T.rest.html}${pillarBars("rest")}<div class="grid"><div class="tile"><b>${num(mean(R.people.filter((p) => p.avgSleep !== ""), "avgSleep"))}</b>average hours of sleep</div><div class="tile"><b>${num(mean(R.people.filter((p) => p.avgGlasses !== ""), "avgGlasses"))}</b>average glasses of water</div><div class="tile"><b>${R.people.reduce((a, p) => a + p.fasts, 0)}</b>fasts completed</div></div>${rWhy("rest")}
+      ${rPillarHead(4, "reflect", gp.reflect)}${T.reflect.html}${pillarBars("reflect")}
+      ${Object.keys(moods).length ? `<h3>How people felt (journal moods)</h3>${rBars(["great", "good", "okay", "low", "tough"].filter((m) => moods[m]).map((m, i) => [MOODE[m] + " " + m, moods[m], [RC.green, RC.blue, RC.yellow, RC.orange, RC.pink][i]]), " times")}` : ""}
+      <h3>Reflections shared for the book</h3><p class="k">${consenting} adult${consenting === 1 ? "" : "s"} chose to share their reflections for the book. Children's reflections are never included.</p>${rWords(refl.map((x) => x.text))}${rRefl(refl.slice(0, 60), (x) => x.who)}
+      ${mrs.length ? `<h3>Month reflections</h3><div class="refls">${mrs.flatMap((m) => [m.a1, m.a2, m.a3, m.a4].filter(Boolean).map((a) => `<div class="refl" style="border-color:${RC.pink}"><div class="rh"><small>${rx(m.who)}</small></div><p>${rx(a)}</p></div>`)).join("")}</div>` : ""}
+      <h3>Victories shared with the group</h3>${R.wins.length ? `<div class="refls">${R.wins.slice(0, 30).map((w) => `<div class="refl" style="border-color:${RC.green}"><div class="rh"><span>🏅</span></div><p>${e(w)}</p></div>`).join("")}</div>` : "<p class=\"k\">None shared this month.</p>"}${rWhy("reflect")}
+      ${rPillarHead(5, "choose", gp.choose)}${T.choose.html}${pillarBars("choose")}
+      <h3>Where it got hard</h3>${rBars(R.strug.map(([k, n], i) => [SL[k] || k, n, RCL[i % 5]]), " times")}
+      ${R.urgeK.length ? `<h3>Temptations faced and resisted</h3>${tbl(["Temptation (Mind game)", "Times", "Resisted"], R.urgeK.map(([k, [n, w]]) => [e(UL[k] || k), n, `${w} (${Math.round((w / n) * 100)}%)`]))}<h3>When temptation strikes</h3>${rBars(R.urgeH.filter(([, [n]]) => n).map(([k, [n]], i) => [k, n, RCL[i % 5]]), " times")}${R.urgeT.length ? `<h3>Triggers</h3>${rBars(R.urgeT.map(([k, n], i) => [k, n, RCL[i % 5]]), " times")}` : ""}` : "<p class=\"k\">No temptations logged in the Mind game.</p>"}${rWhy("choose")}
+      <h2>Results: weight</h2><h3>Official weight change per person (kg lost; pink means gained)</h3>${rBars(kgBars, " kg")}
+      ${rScatter(R.people.filter((p) => p.lostPct !== "").map((p) => [p.foodPct, p.lostPct, p.code]), "Days with food logged (%)", "Body weight lost (%)")}
+      <p>Logging food and weight loss: ${rTxt(G.rFood)}.<br>Checking in and weight loss: ${rTxt(G.rCheck)}.<br>Active minutes and weight loss: ${rTxt(G.rMove)}.</p>
+      ${G.topLog !== null ? `<p>The third who logged food most often changed by <b>${num(G.topLog)}%</b> of body weight on average, against <b>${num(G.lowLog)}%</b> for the third who logged least.</p>` : ""}
+      <p class="note">Read with care: a small group over one month shows associations, not proof of cause. Correlations use Pearson's r on percentage weight change, official weigh ins only.</p>
+      <h2>Suggestions for next month</h2><ol>${PIL5.map(([k, n]) => [k, n, T[k].tr]).sort((a, b) => ord[a[2].k] - ord[b[2].k]).map(([k, n, tr]) => `<li><b>${n[0] + n.slice(1).toLowerCase()}</b> (${rx(tr.label.toLowerCase())}): ${rx(SUG[k][tr.k])}</li>`).join("")}</ol>
+      <h2>The thinking behind the app</h2><h3>How a habit forms</h3>${rHabitLoop()}<h3>Mind map of the app</h3>${rMindMap()}<h3>The psychology, pillar by pillar</h3>${rPsych()}
+      <h2>Each participant</h2>${tbl(["Person", "Group", "Days", "Checked in", "Nourish", "Move", "Rest", "Reflect", "Choose", "Start kg", "End kg", "Change kg", "Change %", "Avg kcal", "Temptations resisted"], R.people.map((p, i) => { const id = ids.find((x) => code(x) === p.code), q = (id && PP[id]) || {}, pc = (v) => v === null || v === undefined ? "–" : v + "%"; return [e(p.code), p.group, p.days, p.checkinPct + "%", pc(q.nourish), pc(q.move), pc(q.rest), pc(q.reflect), pc(q.choose), num(p.startKg), num(p.endKg), num(p.lostKg), num(p.lostPct), num(p.avgKcal, 0), `${p.urgesWon} of ${p.urges}`]; }))}
+      <p class="k">Change kg: positive means weight lost. Not included: ME moments, letters, written notes, or reflections of anyone who has not chosen to share them. Publish only with each participant's written consent, and a parent's for children.</p>`;
+    const html = rPage(`Book 2 data: ${G.month}`, `For <i>The Weight We Chose to Drop</i>, Book 2 · ${e(fmtDate(G.from, { day: "numeric", month: "long", year: "numeric" }))} to ${e(fmtDate(G.to, { day: "numeric", month: "long", year: "numeric" }))} · ${anon ? "participants shown as codes" : "participants shown by name: do not publish"}`, body);
+    dl(`book2-report-${slug}.html`, html, "text/html");
   }
   function exportAll(kind) {
     const A = state.admin || {}, recs = A.records || {}, stamp = todayStr();
@@ -2551,14 +2845,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
           <label>Time eaten${timeSelect("ftime", foodTimeValue())}</label>
           <div class="timechips">${[["now", "Now"], ["30", "30 min ago"], ["60", "1 hour ago"], ["120", "2 hours ago"]].map(([k, l]) => `<button type="button" class="chip" data-tago="${k}">${l}</button>`).join("")}</div>
           <p class="note" id="lateNote" style="margin:-4px 0 10px">${foodTimeValue() !== nowHM() ? `Logging later? The time is set to <b>${foodTimeValue()}</b>. Change it if you ate at another time.` : ""}</p>
-          ${(() => { const rm = recentMeals(r); return rm.length ? `<details class="fold" open><summary>🔁 Same as before</summary><div class="repeatlist">${rm.map((x, i) => `<button type="button" class="repeatbtn" data-repeat="${i}"><b>🔁 ${esc(fmtDate(x.d, { weekday: "short" }))} ${esc(x.m)}</b><small>${esc(x.label)} · ${fmt(x.kcal)} kcal</small></button>`).join("")}</div></details>` : ""; })()}
           <button type="button" class="btn full picplatebtn" data-picplate>📸 Tap pictures of my ${esc(meal.toLowerCase())}</button>
-          <div class="quickplate">
-            <b>⚡ Quick log</b>
-            <div class="qsize">${[[300, "🥣", "Small"], [500, "🍽️", "Normal"], [750, "🍲", "Big"]].map(([k, i, l]) => `<button type="button" class="jopt" data-qk="${k}"><span>${i}</span>${l}<small>~${k}</small></button>`).join("")}</div>
-            <div class="jopts">${[["yes", "✅ On diet"], ["partly", "➗ Partly"], ["no", "❌ Off diet"]].map(([k, l]) => `<button type="button" class="jopt" data-qplan="${k}">${l}</button>`).join("")}</div>
-            <button type="button" class="btn full" data-qsave>Save ${esc(meal)}</button>
-          </div>
           <details class="fold" id="exactFold"${state.exactOpen ? " open" : ""}><summary>🔍 Pick exact foods</summary>
           <button type="button" class="btn ghost small scanbtn" data-scan>📷 Scan my food</button>
           <label>Category</label>
@@ -2984,6 +3271,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     const todayW = r.weights.find((x) => x.date === todayStr());
     return `
       <section class="card">
+        <button type="button" class="btn full" data-go="myreport" style="margin-bottom:12px">📅 My monthly report</button>
         ${weightTrendCard(rec(state.me))}
         <button type="button" class="btn ghost small" data-bigtext style="margin-bottom:12px">${store.get("sbc_bigtext", false) ? "🔡 Normal text size" : "🔠 Bigger text"}</button>
         <button type="button" class="festbtn collectbtn" data-go="badges"><span>🏅</span><span class="grow"><b>My Badge Collection</b><small>${Object.values(bhist()).filter((x) => x.n).length} of ${Object.keys(BADGE_ART).length} collected</small></span><span>›</span></button>
@@ -3776,6 +4064,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     $$("[data-rm-ann]", v).forEach((b) => b.addEventListener("click", () => adminSend({ action: "announce", remove: b.dataset.rmAnn })));
     $$("[data-mmok]", v).forEach((b) => b.addEventListener("click", () => { const [memberId, date, ok] = b.dataset.mmok.split("|"); adminSend({ action: "mismatchok", memberId, date, ok: ok === "1" }, ok === "1" ? "Cleared. Their weight counts again." : "Weight check restored."); }));
     $$("[data-export]", v).forEach((b) => b.addEventListener("click", () => { exportAll(b.dataset.export); toast("💾 Download started."); }));
+    $$("[data-research]", v).forEach((b) => b.addEventListener("click", () => { try { researchExport(b.dataset.research, $("#rmonth", v).value, $("#ranon", v).checked); toast("📚 Download started."); } catch (err) { console.error(err); toast("Could not build the report: " + esc(err.message)); } }));
     $("[data-festannounce]", v)?.addEventListener("click", () => { if (confirm("Announce the festive result to everyone now?")) adminSend({ action: "festive" }, "🎄 Festive result announced."); });
     $("[data-festreset]", v)?.addEventListener("click", () => adminSend({ action: "festive", reset: true }, "Festive result cleared."));
     on("masteryForm", () => { const features = {}; $$("[data-mfeat]", v).forEach((i) => (features[i.dataset.mfeat] = i.checked)); const levels = $$("[data-mlevel]", v).map((i) => Number(i.value));
@@ -4040,6 +4329,13 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
       await addEntry("challenges", { id: uid(), date: todayStr(), challengeId: c.id }, `🎯 ${esc(c.title)}: done! +${c.points} pts`, true);
     }));
     $$("[data-go]", v).forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
+    if ($("#myrFrame", v)) {
+      const fill = () => { const f = $("#myrFrame", v), html = myReportHTML(state.me, $("#myrMonth", v).value); f.srcdoc = html; f.onload = () => { try { f.style.height = f.contentDocument.documentElement.scrollHeight + 20 + "px"; } catch { f.style.height = "2400px"; } }; return html; };
+      try { fill(); } catch (err) { console.error(err); $("#myrFrame", v).srcdoc = "<p style='font-family:Arial;padding:20px'>The report could not be built. Please tell Dr Benadette.</p>"; }
+      $("#myrMonth", v).addEventListener("change", (e) => { state.reportMonth = e.target.value; fill(); });
+      $("#bookOk", v)?.addEventListener("change", async (e) => { const on = e.target.checked; if (await send({ action: "bookconsent", on })) toast(on ? "📚 Thank you. Your reflections may be quoted without your name." : "Your reflections will not be used for the book."); else e.target.checked = !on; });
+      $("[data-myrdl]", v).addEventListener("click", () => { const html = myReportHTML(state.me, $("#myrMonth", v).value), a2 = document.createElement("a"); a2.href = URL.createObjectURL(new Blob([html], { type: "text/html" })); a2.download = `my-monthly-report-${$("#myrMonth", v).value.toLowerCase()}-${todayStr()}.html`; document.body.appendChild(a2); a2.click(); setTimeout(() => { URL.revokeObjectURL(a2.href); a2.remove(); }, 1500); toast("⬇️ Download started."); });
+    }
     // v72 Self-Mastery handlers
     $$("[data-medok]", v).forEach((b) => b.addEventListener("click", async () => { const [child, date, key, ok] = b.dataset.medok.split("|"); b.disabled = true; if (await send({ action: "medok", child, date, key, ok: ok === "1" })) { render(); toast(ok === "1" ? "✅ Thank you. Medicine confirmed." : "Confirmation removed."); } else b.disabled = false; }));
     const on = (id, fn) => { const f = $("#" + id, v); if (f) f.addEventListener("submit", (e) => { e.preventDefault(); fn(); }); };
@@ -4122,7 +4418,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
         $$("[data-customfood]", v).forEach((b) => b.addEventListener("click", () => { custom = true; $("#fresults").innerHTML = ""; $("#fcustom").classList.remove("hidden"); $("#fname").value = q.trim(); $("#fkcal").focus(); $("#fadd").disabled = false; }));
       });
       $$("[data-foodid]", v).forEach((b) => b.addEventListener("click", () => { pick(FOOD_BY_ID[b.dataset.foodid]); ff.scrollIntoView({ behavior: "smooth" }); }));
-      $$("[data-meal]", v).forEach((b) => b.addEventListener("click", () => { state.foodMeal = b.dataset.meal; $("#meal").value = b.dataset.meal; { const qs = $("[data-qsave]", v); if (qs) qs.textContent = "Save " + b.dataset.meal; }
+      $$("[data-meal]", v).forEach((b) => b.addEventListener("click", () => { state.foodMeal = b.dataset.meal; $("#meal").value = b.dataset.meal; { const qs = $("[data-qsave]", v); if (qs) qs.textContent = "Save " + b.dataset.meal; } { const pp = $("[data-picplate]", v); if (pp) pp.textContent = "📸 Tap pictures of my " + b.dataset.meal.toLowerCase(); }
         { const tm = mealTime(b.dataset.meal), ft0 = $("#ftime", v); if (ft0) setTime(ft0, tm); const ln = $("#lateNote", v); if (ln) ln.innerHTML = tm !== nowHM() ? `Logging later? The time is set to <b>${tm}</b>. Change it if you ate at another time.` : ""; } $$("[data-meal]", v).forEach((x) => x.classList.toggle("on", x === b)); $("#fadd").textContent = "Add to " + b.dataset.meal; }));
       let pickedMeal = null;
       $("[data-scan]", v)?.addEventListener("click", scanModal);
