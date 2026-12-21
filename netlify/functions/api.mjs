@@ -12,7 +12,7 @@
 //   SESSION_SECRET  long random text used to sign sign in tokens
 import crypto from "node:crypto";
 import { getStore } from "@netlify/blobs";
-import { JOURNAL_CHECKS, makeEngine, DEFAULT_CONFIG, DEFAULT_SETTINGS, AVATARS, PRIVATE_FIELDS, SEALED_FIELDS, finaleTime, normRecord, POINTS_VERSION, APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, todaySA as realToday, addDays, diffDays } from "../../public/core.js";
+import { JUNIOR_FOOD, plateCheck, JOURNAL_CHECKS, makeEngine, DEFAULT_CONFIG, DEFAULT_SETTINGS, AVATARS, PRIVATE_FIELDS, SEALED_FIELDS, finaleTime, normRecord, POINTS_VERSION, APP_VERSION, FAST_PLANS, JUNIOR_FAST_PLANS, fastMin, todaySA as realToday, addDays, diffDays } from "../../public/core.js";
 import { FOOD_BY_ID } from "../../public/foods.js";
 import webpush from "web-push";
 
@@ -191,7 +191,7 @@ async function buildState(viewer, { adminView = false } = {}) {
   for (const p of participants) { const sm = summaries[p.memberId], r = records[p.memberId]; if (sm.lostKg > 0) aggregates.lostKg += sm.lostKg; const bw = r.profile.beforeWeight, cw = engine.latestWeight(r); if (bw && cw && bw > cw) aggregates.since2024 += bw - cw; }
   const out = {
     aggregates,
-    serverToday: today, appVersion: APP_VERSION, settings, finale: { revealed, revealAt }, config: { points: config.points, pointsVersion: config.pointsVersion, treat: config.treat, water: config.water, sleep: config.sleep, steps: config.steps, prizes: config.prizes, rulesText: config.rulesText, privacyText: config.privacyText, monthAwards: config.monthAwards || {}, mastery: config.mastery || null },
+    serverToday: today, appVersion: APP_VERSION, settings, finale: { revealed, revealAt }, config: { points: config.points, pointsVersion: config.pointsVersion, treat: config.treat, water: config.water, sleep: config.sleep, steps: config.steps, prizes: config.prizes, rulesText: config.rulesText, privacyText: config.privacyText, monthAwards: config.monthAwards || {}, mastery: config.mastery || null, festiveResult: config.festiveResult || null },
     me: publicAccount(viewer), participants, summaries: shared, results,
     myRecord: viewer.memberId ? records[viewer.memberId] || (await getRecord(viewer.memberId)) : null,
     challenges: challenges.filter((c) => c.end >= addDays(t, -31)),
@@ -240,7 +240,13 @@ async function buildState(viewer, { adminView = false } = {}) {
     myChildren: await (async () => {
       const kids = (viewer.memberId && childrenByParent(config, accounts)[viewer.memberId]) || [];
       const out = [];
-      for (const k of kids) { const r = records[k] || (await getRecord(k)); out.push({ memberId: k, today: childDay(engine, r, t, true), yesterday: childDay(engine, r, addDays(t, -1)) }); }
+      for (const k of kids) { const r = records[k] || (await getRecord(k));
+        // The family view: the last 7 days of the child's own logs (meals with plate pictures, water, sleep, flags) and medicines to confirm.
+        const week = []; for (let i = 0; i < 7; i++) { const d = addDays(t, -i); if (d < (r.profile.joinedDate || "")) break; const st = engine.dayStatus(r, d), q = (kind) => (r.quick || []).find((x) => x.date === d && x.kind === kind) || null;
+          week.push({ date: d, any: st.any, meals: ["breakfast", "lunch", "dinner", "snack"].map((m) => { const x = q(m); return x ? { meal: m, value: x.value, items: x.items || null, kept: !!x.kept } : { meal: m, value: null }; }),
+            glasses: engine.glasses(r, d), sleep: (engine.sleepOn(r, d) || {}).hours ?? null, flags: i === 0 ? childDay(engine, r, d, true).flags.length : childDay(engine, r, d).flags.length }); }
+        const meds = []; for (const q of (r.quick || []).filter((x) => x.date >= addDays(t, -6) && x.items)) for (const [key, n] of Object.entries(q.items)) if ((JUNIOR_FOOD[key] || [])[6] === "meds") meds.push({ date: q.date, meal: q.kind, key, name: JUNIOR_FOOD[key][1], n, ok: !!(r.medok || []).find((m) => m.date === q.date && m.key === key) });
+        out.push({ memberId: k, today: childDay(engine, r, t, true), yesterday: childDay(engine, r, addDays(t, -1)), week, meds }); }
       return out;
     })(),
     inbox: announcements.filter((x) => x.to === "all" || x.to === viewer.memberId).slice(-60).reverse().map((x) => ({ id: x.id, title: x.title, message: x.message, to: x.to === "all" ? "all" : "me", date: x.date, time: x.time || "", by: SENDER_SIGNATURE })),
@@ -260,6 +266,7 @@ async function buildState(viewer, { adminView = false } = {}) {
     out.admin = {
       accounts: accounts.map(publicAccount), records: Object.fromEntries(Object.entries(records).map(([k, r]) => [k, { ...r, reflections: r.reflections.map((x) => ({ id: x.id, date: x.date })), moments: (r.moments || []).map((x) => ({ id: x.id, date: x.date })), letters: (r.letters || []).map((x) => ({ id: x.id, date: x.date })), monthrefl: [], victories: (r.victories || []).filter((x) => x.share) }])), config, adjustments, announcements: announcements.slice().reverse(),
       alerts: await safetyAlerts(engine, today),
+      usage: (await getJ("_usage")) || {},
       feedback: ((await getJ("_feedback")) || []).slice().reverse(),
       parents: parentLinks(config),
       parentReports: await (async () => {
@@ -302,14 +309,14 @@ function eatenTime(t) {
 }
 function cleanFood(e, base, today) {
   {
-    const meal = str(e.meal, 20) || "Snack", qty = Math.min(5, Math.max(0.25, Number(e.qty) || 1));
+    const meal = str(e.meal, 20) || "Snack", qty = Math.min(20, Math.max(0.25, Number(e.qty) || 1)), pic = /^[a-z_]{2,20}$/.test(String(e.pic || "")) ? { pic: e.pic } : {};
     const f = FOOD_BY_ID[e.foodId];
     // Known foods: the standard calorie count is applied here on the server, whatever the app sends.
     if (f && f.unit) {
       const amount = Math.round(Math.min(2000, Math.max(1, Number(e.amount) || f.def || 100)));
-      return { ...base, meal, foodId: f.id, amount, unit: f.unit, name: `${f.name.replace(/ \(plan[^)]*\)/, "")} (${amount} ${f.unit})`, kcal: Math.round((f.kcal * amount) / 100) };
+      return { ...base, ...pic, meal, foodId: f.id, amount, unit: f.unit, name: `${f.name.replace(/ \(plan[^)]*\)/, "")} (${amount} ${f.unit})`, kcal: Math.round((f.kcal * amount) / 100) };
     }
-    if (f) return { ...base, meal, foodId: f.id, qty, name: `${f.name} (${qty === 1 ? "" : qty + " × "}${f.serving})`, kcal: Math.round(f.kcal * qty) };
+    if (f) return { ...base, ...pic, meal, foodId: f.id, qty, name: `${f.name} (${qty === 1 ? "" : qty + " × "}${f.serving})`, kcal: Math.round(f.kcal * qty) };
     const kcal = num(e.kcal, 0, 5000);
     if (kcal === null || !str(e.name, 80)) throw httpErr(400, "Please choose a food from the list, or enter a custom food with its calories.");
     // A mixed plate: an estimate, with whether it was on the diet and how much it was.
@@ -370,7 +377,14 @@ function cleanOther(type, e, base, today) {
       off_sweets: counts, off_chocolate: counts, off_chips: counts, off_cooldrink: counts, off_biscuits: counts, off_icecream: counts, off_takeaway: counts };
     e.value = String(e.value);
     if (!opts[e.kind] || !opts[e.kind].includes(e.value)) throw httpErr(400, "Please choose one of the answers.");
-    return { ...base, kind: e.kind, value: e.value };
+    const out = { ...base, kind: e.kind, value: e.value };
+    // Meals can carry the foods tapped on the plate picker, and whether the child kept "enough" after being asked.
+    if (["breakfast", "lunch", "dinner", "snack"].includes(e.kind) && e.items && typeof e.items === "object") {
+      const items = {}; for (const [k, n] of Object.entries(e.items).slice(0, 20)) { const c = Math.round(Number(n)); if (JUNIOR_FOOD[k] && c >= 1 && c <= 12) items[k] = c; }
+      if (Object.keys(items).length) out.items = items;
+      if (e.kept === true) out.kept = true;
+    }
+    return out;
   }
   if (type === "routine") {
     const kind = ["vitamin", "meditate", "write"].includes(e.kind) ? e.kind : null;
@@ -555,6 +569,17 @@ async function handleData(req, body) {
     const x = (r.urges || []).find((u) => u.id === str(body.id, 40)); if (!x) throw httpErr(404, "Story not found.");
     x.share = body.post !== false; if (CAPTIONS.includes(body.caption)) x.caption = body.caption;
     await saveRecord(acct.memberId, r); return json(await buildState(acct));
+  } else if (body.action === "medok") {
+    // A parent confirms they gave (or saw) a medicine their child logged. Clears that day's medicine flag.
+    const child = str(body.child, 40), d = isDate(body.date) ? body.date : null, key = str(body.key, 30), accounts = await listAccounts(), config = await getConfig();
+    if (!child || !d || !JUNIOR_FOOD[key] || !((childrenByParent(config, accounts)[acct.memberId] || []).includes(child))) throw httpErr(403, "Only a linked parent can confirm this.");
+    const cr = await getRecord(child); cr.medok = (cr.medok || []).filter((x) => !(x.date === d && x.key === key)); if (body.ok !== false) cr.medok.push({ date: d, key, by: acct.memberId }); cr.medok = cr.medok.slice(-200);
+    await saveRecord(child, cr); return json(await buildState(acct));
+  } else if (body.action === "usage") {
+    // Which parts of the app people open (counts only, once a day from each phone). Shown to the administrator to decide what to keep.
+    const u = (await getJ("_usage")) || {}, day = u[today] || (u[today] = {}), counts = body.counts && typeof body.counts === "object" ? body.counts : {};
+    for (const [k, n] of Object.entries(counts).slice(0, 60)) { const kk = str(k, 30); if (!/^[a-z0-9_-]+$/.test(kk)) continue; const c = Math.max(0, Math.min(500, Math.round(Number(n) || 0))); if (!c) continue; const x = day[kk] || (day[kk] = { n: 0, who: [] }); x.n += c; if (!x.who.includes(acct.memberId)) x.who.push(acct.memberId); }
+    for (const k of Object.keys(u)) if (k < addDays(today, -60)) delete u[k]; await setJ("_usage", u); return json({ ok: true });
   } else if (body.action === "vcheer") {
     // React to a story on the "Master your mind" board (one reaction each).
     const id = str(body.id, 40), to = str(body.to, 40), vc = (await getJ("_vcheers")) || [], emoji = MIND_REACTS.includes(body.emoji) ? body.emoji : "👏🏾";
@@ -575,7 +600,7 @@ async function handleData(req, body) {
     // Personal code for the iPhone step sync shortcut. Only a hash is stored; the code is shown once.
     const code = rid(9); acct.syncHash = sha(code); await saveAccount(acct);
     return json({ ...(await buildState(acct)), syncCode: code });
-  } else if (body.action === "addMany" && body.type === "foods" && Array.isArray(body.entries) && body.entries.length && body.entries.length <= 8) {
+  } else if (body.action === "addMany" && body.type === "foods" && Array.isArray(body.entries) && body.entries.length && body.entries.length <= 30) {
     // One tap plan meal: the protein and its vegetables are saved together.
     const label = str(body.planLabel, 60);
     const list = body.entries.map((x) => ({ ...cleanEntry("foods", x, today), ...(label ? { planLabel: label } : {}) }));
@@ -731,6 +756,13 @@ async function handleAdmin(req, body) {
       }
       await setJ("_feedback", fb); await log("updated feedback", { target: x.memberId, detail: `${x.status}${reply ? " + reply" : ""}` });
     }
+  } else if (a === "mismatchok") {
+    // Administrator: after checking (illness, medicine, a known reason), clear a "weight does not match the logs" result for one weigh in.
+    const id = str(body.memberId, 40), d = isDate(body.date) ? body.date : null; if (!id || !d) throw httpErr(400, "Choose a person and a weigh in.");
+    const r = await getRecord(id); r.mismatchOk = (r.mismatchOk || []).filter((x) => x !== d); if (body.ok !== false) r.mismatchOk.push(d); await saveRecord(id, r); await log(body.ok !== false ? "cleared weight check" : "restored weight check", { detail: `${id} ${d}` });
+  } else if (a === "festive") {
+    const cur = (await getJ("_config")) || {}; if (body.reset) { delete cur.festiveResult; await setJ("_config", cur); await log("reset festive result"); }
+    else { const [st, cf] = [await getSettings(), await getConfig()], tdy = todaySA(), engine = makeEngine({ settings: () => st, config: () => cf, today: () => tdy, challengeDefs: () => [], adjustments: () => [] }); await announceFestive(engine, tdy, saTime()); await log("announced festive result"); }
   } else if (a === "announce") {
     const l = await list("_announcements");
     if (body.remove) { await setJ("_announcements", l.filter((x) => x.id !== body.remove)); await log("removed announcement"); }
@@ -803,6 +835,10 @@ function childDay(engine, r, d, partial = false) {
   else good.push("3 meals");
   if (e.tooLittle && !partial) flags.push({ label: "Ate too little", how: `${Math.round(e.kcal)} kcal logged, below ${e.minKcal} kcal: too little for a growing child` });
   for (const f of e.flags) flags.push({ label: f.label, how: f.how });
+  { const all = {}; for (const q of (r.quick || []).filter((x) => x.date === d && x.items)) for (const [k, n] of Object.entries(q.items)) all[k] = (all[k] || 0) + n;
+    if (all.energydrink) flags.unshift({ label: `Energy drink: ${all.energydrink}`, how: "Energy drinks are not advised for children (caffeine and sugar)" });
+    const okd = new Set((r.medok || []).filter((x) => x.date === d).map((x) => x.key)), meds = Object.keys(all).filter((k) => (JUNIOR_FOOD[k] || [])[6] === "meds" && !okd.has(k)); if (meds.length) flags.push({ label: "Medicine or vitamins logged", how: meds.map((k) => `${JUNIOR_FOOD[k][1]} ×${all[k]}`).join(", ") + ": check an adult gave it and the dose was right" }); }
+  for (const q of (r.quick || []).filter((x) => x.date === d && x.kept && x.items)) { const pc = plateCheck(q.kind, q.value, q.items); if (pc.ask) flags.push({ label: `${q.kind[0].toUpperCase() + q.kind.slice(1)}: said "${q.value === "ok" ? "enough" : "too little"}"`, how: `Logged ${pc.why}` }); }
   const g = engine.glasses(r, d), wt = engine.waterTarget(r);
   if (partial) { if (g) good.push(`${g} of ${wt} glasses so far`); }
   else if (g < wt) flags.push({ label: "Not enough water", how: `${g} of ${wt} glasses` }); else good.push(`${g} glasses of water`);
@@ -816,6 +852,22 @@ function childDay(engine, r, d, partial = false) {
   return { name: first, date: d, flags, good };
 }
 /** Which children each parent sees: { parentRecordId: [childRecordId...] }. */
+// 🎄 Festive challenge result (R1 000). Saved once in _config.festiveResult, announced in everyone's inbox with a push and confetti.
+async function announceFestive(engine, today, nowHM) {
+  const cur0 = (await getJ("_config")) || {}; if (cur0.festiveResult) return cur0.festiveResult;
+  const accounts = await listAccounts(), active = accounts.filter((a) => a.status === "active" && a.memberId), rows = [];
+  for (const a of active) { const fd = engine.festDrop(await getRecord(a.memberId)); if (fd) rows.push({ id: a.memberId, name: a.name, kg: Math.round(fd.prizeKg * 10) / 10, pct: Math.round(fd.prizePct * 100) / 100, ok: fd.eligible }); }
+  const ok = rows.filter((x) => x.ok).sort((x, y) => y.kg - x.kg || y.pct - x.pct), best = ok[0], winners = best ? ok.filter((x) => x.kg === best.kg && x.pct === best.pct) : [];
+  const res = { date: today, winners: winners.map((x) => x.id), kg: best ? best.kg : 0, pct: best ? best.pct : 0, qualified: ok.length };
+  const cur = (await getJ("_config")) || {}; cur.festiveResult = res; await setJ("_config", cur);
+  const names = winners.map((x) => x.name.split(" ")[0]).join(" and ");
+  const msg = winners.length ? `🏆 ${names} won the Festive Drop 3 kg challenge with ${String(res.kg).replace(".", ",")} kg lost on official weigh ins. R1 000! Congratulations! 🎉\n\n${ok.length} ${ok.length === 1 ? "person" : "people"} reached 3 kg. Every kilogram counts. Keep going.` : "🎄 The Festive Drop 3 kg challenge is over. Nobody reached 3 kg on official weigh ins, so the R1 000 stays in the pot.\n\nThank you for every effort. The habits you built still count. Keep going. 💪🏾";
+  const x = { id: rid(6), title: winners.length ? `🏆 Festive challenge winner: ${names}` : "🎄 Festive challenge result", message: msg, to: "all", until: null, date: today, time: nowHM, by: SENDER_SIGNATURE, kind: "festive" };
+  const anns = (await getJ("_announcements")) || []; anns.push(x); await setJ("_announcements", anns.slice(-200));
+  try { const { blobs } = await db().list({ prefix: "push/" }); for (const b of blobs) { const rec = await getJ(b.key); if (!rec || !rec.subs || !rec.subs.length) continue; if ({ ...DEFAULT_PUSH_PREFS, ...(rec.prefs || {}) }.messages === false) continue; await sendPush(b.key.slice(5), rec, { title: x.title, body: winners.length ? "R1 000 for 3 kg or more. Congratulations!" : "Nobody reached 3 kg. Keep going!", url: "/#inbox" }); } } catch (e) { console.log("festive push failed", e.message); }
+  return res;
+}
+
 function childrenByParent(config, accounts) {
   const out = {}, active = new Set(accounts.filter((a) => a.status === "active" && a.memberId).map((a) => a.memberId));
   for (const [child, parents] of Object.entries(parentLinks(config))) {
@@ -912,6 +964,8 @@ export async function runScheduled(nowHM = env("TEST_TIME") || saTime()) {
       }
     }
   }
+  // 🎄 Festive result: on Sun 10 Jan 2027 at 09:00, if the administrator has not announced it already.
+  if (today >= "2027-01-10" && today <= "2027-01-17" && now >= mins("09:00") && !config.festiveResult) { out.festive = await announceFestive(engine, today, nowHM); }
   // 21:00 on the last day of a challenge month: announce the monthly winner to everyone and save it, so it never changes.
   const cmon = engine.challengeMonths().find((m) => m.to === today);
   if (cmon && now >= mins("21:00") && !((config.monthAwards || {})[cmon.key])) {
@@ -958,7 +1012,7 @@ export async function runScheduled(nowHM = env("TEST_TIME") || saTime()) {
     await setJ("_announcements", anns.slice(-200));
   }
   const { blobs } = await db().list({ prefix: "push/" });
-  const wd = engine.isWeighDay(addDays(today, 1));
+  const wd = engine.isWeighDay(addDays(today, 1)), adminIds = new Set((await listAccounts()).filter((a) => a.role === "admin").map((a) => a.memberId));
   for (const b of blobs) {
     const id = b.key.slice(5), rec = await getJ(b.key); if (!rec || !rec.subs || !rec.subs.length) continue;
     const prefs = { ...DEFAULT_PUSH_PREFS, ...(rec.prefs || {}) }, sent = (rec.sent && rec.sent[today]) || [];
@@ -1002,6 +1056,7 @@ export async function runScheduled(nowHM = env("TEST_TIME") || saTime()) {
       if (prefs.meditate && due("12:30") && !done("meditate")) await send("med", "🧘🏾 5 minute pause", "Breathe slowly for 5 minutes.", "/");
       if (prefs.journal && due("21:00") && !done("write")) await send("write", "✍🏾 Quick journal", "Write a few lines about today.", "/");
       // Missed a weigh in: a short reminder every second morning until it is caught up.
+      if (adminIds.has(rec.memberId) && new Date(today + "T12:00:00Z").getUTCDay() === 0 && due("19:00")) await send("backup", "💾 Weekly backup", "Admin → Settings → Download everything. Keep a copy safe.", "/#admin");
       { // v72: Week in a Nutshell (Sunday 20:30), The Person I Am Becoming (last day of the month, 21:15), letters ready (08:00).
         const F = engine.mastery().features, sunday = new Date(today + "T12:00:00Z").getUTCDay() === 0, monthEnd = addDaysISO(today, 1).slice(8) === "01";
         if (F.weekly && prefs.weekly && sunday && due("20:30")) { const w = engine.weekWrap(r, today); await send("week", `${w.emoji} ${w.title}`, "Your Week in a Nutshell is ready.", "/#week"); }
