@@ -264,7 +264,8 @@ async function buildState(viewer, { adminView = false } = {}) {
   out.syncCodeSet = !!viewer.syncHash;
   if (isAdmin) {
     out.admin = {
-      accounts: accounts.map(publicAccount), records: Object.fromEntries(Object.entries(records).map(([k, r]) => [k, { ...r, reflections: r.reflections.map((x) => ({ id: x.id, date: x.date })), moments: (r.moments || []).map((x) => ({ id: x.id, date: x.date })), letters: (r.letters || []).map((x) => ({ id: x.id, date: x.date })), monthrefl: [], victories: (r.victories || []).filter((x) => x.share) }])), config, adjustments, announcements: announcements.slice().reverse(),
+      accounts: accounts.map(publicAccount), records: Object.fromEntries(Object.entries(records).map(([k, r]) => { const book = !!(r.profile && r.profile.bookConsent) && !isMinorRec(r); // v86: reflections only with the adult's own consent for the book
+        return [k, { ...r, reflections: book ? r.reflections.map((x) => ({ id: x.id, date: x.date, text: x.text, mood: x.mood, prompt: x.prompt, checks: x.checks })) : r.reflections.map((x) => ({ id: x.id, date: x.date, mood: x.mood })), moments: (r.moments || []).map((x) => ({ id: x.id, date: x.date })), letters: (r.letters || []).map((x) => ({ id: x.id, date: x.date })), monthrefl: book ? (r.monthrefl || []) : [], victories: (r.victories || []).filter((x) => x.share) }]; })), config, adjustments, announcements: announcements.slice().reverse(),
       alerts: await safetyAlerts(engine, today),
       usage: (await getJ("_usage")) || {},
       feedback: ((await getJ("_feedback")) || []).slice().reverse(),
@@ -307,6 +308,7 @@ function eatenTime(t) {
   if (!env("TEST_TODAY")) { const [h, m] = now.split(":").map(Number), lim = Math.min(23 * 60 + 59, h * 60 + m + 10); const [th, tm] = t.split(":").map(Number); if (th * 60 + tm > lim) throw httpErr(400, "The time eaten cannot be later than now."); }
   return t;
 }
+const isMinorRec = (r) => { const a = Number((r.profile || {}).age); return !!(r.profile || {}).junior || (a > 0 && a < 18); };
 function cleanFood(e, base, today) {
   {
     const meal = str(e.meal, 20) || "Snack", qty = Math.min(20, Math.max(0.25, Number(e.qty) || 1)), pic = /^[a-z_]{2,20}$/.test(String(e.pic || "")) ? { pic: e.pic } : {};
@@ -487,6 +489,12 @@ async function handleData(req, body) {
   const [settings, config, challenges] = [await getSettings(), await getConfig(), (await getJ("_challenges")) || []];
   const today = todaySA();
   const r = await getRecord(acct.memberId);
+  if (body.action === "bookconsent") {
+    if (isMinorRec(r)) throw httpErr(400, "Reflections of under 18s are never used for the book.");
+    r.profile = { ...r.profile, bookConsent: body.on ? today : null };
+    await saveRecord(acct.memberId, r);
+    return json(await buildState(acct));
+  }
   if (body.action === "profile") {
     const p = body.profile || {};
     r.profile = {
