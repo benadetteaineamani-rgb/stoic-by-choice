@@ -582,6 +582,8 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
   function mealTime(meal) {
     const n = nowHM(), mt = state.mealTimes && state.mealTimesDate === todayStr() ? state.mealTimes[meal] : null;
     if (mt && mt <= n) return mt;
+    // Already logged today: show the time it was logged at, so changing it moves the meal.
+    const lg = state.me && state.myRecord ? (rec(state.me).foods || []).filter((f) => f.date === todayStr() && f.meal === meal && f.time).map((f) => f.time).sort()[0] : null; if (lg && lg <= n) return lg;
     const def = MEAL_DEFAULT[meal]; if (!def) return n;
     const [h, m] = def.split(":").map(Number), late = `${String(Math.min(23, h + 1)).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
     return n > late ? def : n;
@@ -4142,11 +4144,16 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     $$("form", v).forEach((f) => ["input", "change", "click"].forEach((ev) => f.addEventListener(ev, () => { state.formTouchedAt = Date.now(); })));
     $$(".timesel", v).forEach((el) => el.addEventListener("change", () => { state.formTouchedAt = Date.now(); }));
     const ft = $("#ftime", v);
-    if (ft) ["input", "change"].forEach((ev) => ft.addEventListener(ev, () => { if (ft.value) setMealTime(($("#meal", v) || {}).value || state.foodMeal || guessMeal(), ft.value); }));
+    // v87: changing the time also moves what was already logged for this meal today (no need to log it again).
+    const retime = (meal, tm) => { clearTimeout(state.retimeT); state.retimeT = setTimeout(async () => {
+      if (!tm || tm > nowHM()) return; const had = (rec(state.me).foods || []).filter((f) => f.date === todayStr() && f.meal === meal && f.time !== tm);
+      if (!had.length) return; const res = await send({ action: "retime", meal, time: tm });
+      if (res) { render(); toast(`🕒 ${esc(meal)} moved to ${tm}: ${had.length} item${had.length === 1 ? "" : "s"} updated.`); } }, 900); };
+    if (ft) ["input", "change"].forEach((ev) => ft.addEventListener(ev, () => { if (ft.value) { const meal = ($("#meal", v) || {}).value || state.foodMeal || guessMeal(); setMealTime(meal, ft.value); if ($("#foodForm", v)) retime(meal, ft.value); } }));
     $$("[data-tago]", v).forEach((b) => b.addEventListener("click", () => {
       const [h, m] = nowHM().split(":").map(Number), back = b.dataset.tago === "now" ? 0 : Number(b.dataset.tago);
       const t = Math.max(0, h * 60 + m - back), val = `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
-      setTime(ft, val); setMealTime(($("#meal", v) || {}).value || state.foodMeal || guessMeal(), val); state.formTouchedAt = Date.now();
+      setTime(ft, val); { const meal = ($("#meal", v) || {}).value || state.foodMeal || guessMeal(); setMealTime(meal, val); if ($("#foodForm", v)) retime(meal, val); } state.formTouchedAt = Date.now();
       $$("[data-tago]", v).forEach((x) => x.classList.toggle("on", x === b));
     }));
     $("[data-celebrate]", v)?.addEventListener("click", () => { confetti(); setTimeout(confetti, 700); });
