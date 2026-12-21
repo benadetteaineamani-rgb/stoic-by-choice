@@ -489,6 +489,14 @@ async function handleData(req, body) {
   const [settings, config, challenges] = [await getSettings(), await getConfig(), (await getJ("_challenges")) || []];
   const today = todaySA();
   const r = await getRecord(acct.memberId);
+  if (body.action === "retime") {
+    // v87: the time of a meal was changed after logging: move today's foods of that meal to the new time.
+    const meal = str(body.meal, 20), time = eatenTime(body.time); let n = 0;
+    if (!meal) throw httpErr(400, "Meal missing.");
+    for (const f of r.foods) if (f.date === today && f.meal === meal && f.time !== time) { f.time = time; n++; }
+    if (n) await saveRecord(acct.memberId, r);
+    return json({ ...(await buildState(acct)), retimed: n });
+  }
   if (body.action === "bookconsent") {
     if (isMinorRec(r)) throw httpErr(400, "Reflections of under 18s are never used for the book.");
     r.profile = { ...r.profile, bookConsent: body.on ? today : null };
