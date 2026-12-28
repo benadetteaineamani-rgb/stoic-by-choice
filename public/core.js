@@ -182,7 +182,7 @@ const portions = (f) => { const x = FOOD_BY_ID[f.foodId]; const n = x ? parseFlo
 const MEAL_SLOT = { "Break fast meal": 1, Breakfast: 1, "Meal 1": 1, Lunch: 2, "Meal 2": 2, Dinner: 3, "Meal 3": 3 }; // active minutes needed for the Move points (or reach the step goal)
 export const POINTS_VERSION = 2;
 // Bumped with every release. The server (same deploy) reports its version; a phone running an older copy reloads itself.
-export const APP_VERSION = "93";
+export const APP_VERSION = "95";
 
 export const KCAL_PER_KG = 7700;
 
@@ -376,11 +376,17 @@ export function makeEngine(ctx) {
   const isFaster = (r) => !!FAST_PLANS[r.profile.fastPlan];
   // Fasting days follow their own rules. The day is planned from the fast's planned hours (its goal), so stopping early
   // never makes meals "fall off"; the normal 9 PM and 5 hour gap rules are replaced by one rule: do not eat during the fast.
+  // v95 (from 28 Dec 2026): a fast counts on the day it ends. A fast started in the evening that runs past midnight does not change
+  // the day it started on (meals, Day in a Nutshell, points); it counts the next day, when it is broken. Earlier days keep the old rule.
+  const fastBelongs = (x, d) => { if (d < SKIP_RULE_FROM) return true; const s = (x.start || "").slice(0, 10), e = x.end ? x.end.slice(0, 10) : null; return e ? e === d : s < d; };
+  // Points for finishing a fast: one more for each step in hours (12 h 1, 14 h 2, 16 h 3, 18 h 4, 20 h 5, 24 h 6).
+  const FAST_TIER = [12, 14, 16, 18, 20, 24], fastPoints = (h) => { let n = 0; for (const t of FAST_TIER) if (h >= t) n++; return Math.max(1, n); };
   function fastHoursOn(r, d) {
     let best = 0;
     for (const x of r.fasts || []) {
       const s = (x.start || "").slice(0, 10), e = x.end ? x.end.slice(0, 10) : null;
       if (!s || s > d || (e && e < d)) continue;
+      if (!fastBelongs(x, d)) continue;
       best = Math.max(best, x.goal || 16);
     }
     return best;
@@ -430,6 +436,7 @@ export function makeEngine(ctx) {
     for (const x of r.fasts || []) {
       const s = (x.start || "").slice(0, 10), e = x.end ? x.end.slice(0, 10) : null;
       if (!s || s > d || (e && e < d)) continue;
+      if (!fastBelongs(x, d)) continue;
       const hours = ((x.end ? fastMin(x.end) : nowM) - fastMin(x.start)) / 60, goal = x.goal || 16;
       const c = { hours, goal, running: !x.end, done: hours >= goal };
       if (!best || (c.done && !best.done) || (c.done === best.done && hours > best.hours)) best = c;
@@ -684,8 +691,8 @@ export function makeEngine(ctx) {
     const items = [
       { k: "checkin", icon: "👋🏾", label: "Check in", how: "Tap the big button first", pts: p.checkin, done: st.any },
       ...(fday ? [
-        { k: "fast", icon: "⏳", label: `Fast ${fg.goal} hours`, how: fg.running ? `${fmtH(fg.hours)} so far` : `${fmtH(fg.hours)} fasted`, pts: Math.max(1, p.food - 1), done: fg.done, progress: fg.done ? "" : `${fmtH(fg.hours)} of ${fg.goal} h` },
-        { k: "food", icon: "🍽️", label: `Eat ${eat.need} meal${eat.need === 1 ? "" : "s"} after your fast`, how: eat.quick ? "Tap your meals" : `At least ${eat.minKcal.toLocaleString("en-ZA")} kcal`, pts: Math.min(1, p.food), done: eat.enough, progress: eat.enough ? "" : eat.skipOk ? `${eat.kcal} of ${eat.minKcal} kcal` : `${eat.meals} of ${eat.need} meals${eat.tooLittle && eat.meals >= eat.need ? ` · only ${eat.kcal} kcal` : ""}`, warn: !eat.enough },
+        { k: "fast", icon: "⏳", label: `Fast ${fg.goal} hours`, how: fg.running ? `${fmtH(fg.hours)} so far` : `${fmtH(fg.hours)} fasted`, pts: d >= SKIP_RULE_FROM ? fastPoints(fg.goal) : Math.max(1, p.food - 1), done: fg.done, progress: fg.done ? "" : `${fmtH(fg.hours)} of ${fg.goal} h` },
+        { k: "food", icon: "🍽️", label: `Eat ${eat.need} meal${eat.need === 1 ? "" : "s"} after your fast`, how: eat.quick ? "Tap your meals" : `At least ${eat.minKcal.toLocaleString("en-ZA")} kcal`, pts: d >= SKIP_RULE_FROM ? p.food : Math.min(1, p.food), done: eat.enough, progress: eat.enough ? "" : eat.skipOk ? `${eat.kcal} of ${eat.minKcal} kcal` : `${eat.meals} of ${eat.need} meals${eat.tooLittle && eat.meals >= eat.need ? ` · only ${eat.kcal} kcal` : ""}`, warn: !eat.enough },
       ] : []),
       fday ? null : ruleOn
         ? { k: "food", icon: "🍽️", label: eat.quick ? "Food check" : eat.fasted ? `Fasting day: eat and log ${eat.need} meal${eat.need === 1 ? "" : "s"}` : eat.skipOk ? "Eat enough and log it" : "Eat and log 3 meals", how: eat.skipOk && !eat.quick ? `At least ${eat.minKcal.toLocaleString("en-ZA")} kcal; skipping a meal is fine` : eat.quick === "meals" ? "Tap breakfast, lunch and dinner" : eat.fasted ? `${String(eat.fastHours).replace(".", ",")} hour fast: ${eat.need === 1 ? "one proper meal" : "two meals"} in your eating window` : eat.quick ? `You said: ${QUICK.food[eat.quick]}` : eat.minKcal ? `Breakfast, lunch and dinner, at least ${eat.minKcal.toLocaleString("en-ZA")} kcal` : "Meal 1, Meal 2 and Meal 3 from your plan", pts: p.food, done: eat.enough, progress: eat.enough ? "" : `${eat.meals} of ${eat.need || MEALS_NEEDED} meals${eat.tooLittle && eat.meals >= (eat.need || MEALS_NEEDED) ? ` · only ${eat.kcal} kcal` : ""}`, warn: !eat.enough }
@@ -979,7 +986,7 @@ export function makeEngine(ctx) {
 
   return {
     weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate, planRate,
-    weighMatch, logCover, lossTrusted, deficit, quickEntry, badgeHistory, mastery, COIN_LEVELS, coinsOn, coinLevel, bank, passport, PILLARS, pillars, weekWrap, monthWrap, WEEK_TITLES, dayWrap, festDrop, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, beforeJoin, challengeWeeks, currentWeek, challengeMonths, weeks, treats, score, periodScore,
+    weighMatch, logCover, lossTrusted, deficit, fastPoints, quickEntry, badgeHistory, mastery, COIN_LEVELS, coinsOn, coinLevel, bank, passport, PILLARS, pillars, weekWrap, monthWrap, WEEK_TITLES, dayWrap, festDrop, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, beforeJoin, challengeWeeks, currentWeek, challengeMonths, weeks, treats, score, periodScore,
     bestStreak, challengeDay, computeAll, weekLoss, QUICK, quickOn, QUICK_MEALS, OFF_PLAN, fastsOn, fastDone, activeFast, isFaster, fastHoursOn, struggling, fastGoalOn, windowFor, nags, missedWeighIns, P, T, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn,
   };
 }

@@ -195,14 +195,14 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
   }
   async function send(body) {
     if (["add", "addMany"].includes(body.action) && !["checkins", "struggles", "moments"].includes(body.type) && needCheckin() && !(body.type === "fasts" && activeFast(rec(state.me)))) { checkinFirst(); return false; }
-    state.busy = true; setSync("Saving…");
+    state.busy = true; setSync("Saving…"); document.body.classList.add("saving");
     try { applyState(await api("data", { method: "POST", body })); flushOutbox(); return true; }
     catch (e) {
       if (e.status === 401) { signedOut("Please sign in again."); return false; }
       if (!e.status && queueOffline(body)) return true;
       toast(e.status ? "Could not save: " + esc(e.message) : "No connection. Your entry was not saved, please try again.");
       return false;
-    } finally { state.busy = false; setSync(); }
+    } finally { state.busy = false; setSync(); document.body.classList.remove("saving"); }
   }
   // Offline logging: with no signal, a new entry is kept on this phone, shown at once, and sent when the connection is back.
   const OFFLINE_TYPES = ["quick", "water", "checkins", "foods", "exercises", "sleep", "steps", "reflections", "victories", "moments", "struggles"];
@@ -244,7 +244,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
 
   // ---------- Rules engine (the same code the server uses for the official points) ----------
   const E = makeEngine({ settings, config: () => state.config, today: todayStr, challengeDefs: () => state.challenges, adjustments: () => [] });
-  const { weighMatch, logCover, deficit, quickEntry: mealEntry, badgeHistory, mastery, COIN_LEVELS, bank, passport, pillars, weekWrap, monthWrap, dayWrap, festDrop, weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate,
+  const { weighMatch, logCover, deficit, fastPoints, quickEntry: mealEntry, badgeHistory, mastery, COIN_LEVELS, bank, passport, pillars, weekWrap, monthWrap, dayWrap, festDrop, weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate,
     planRate, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, weeks, treats, challengeDay, challengeWeeks, currentWeek, challengeMonths, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn, QUICK, quickOn, QUICK_MEALS, OFF_PLAN, fastsOn, fastDone, activeFast, isFaster, struggling, windowFor, fastGoalOn, nags, missedWeighIns } = E;
   const treatOn = (r, d) => (r.treats || []).some((t) => t.date === d);
   const sortByDate = (arr) => [...arr].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -633,7 +633,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     const a = state.account, signedIn = !!(state.session && a);
     { const ib = $("#inboxBtn"), n = signedIn && !state.pending ? unreadCount() : 0; ib.hidden = !(signedIn && !state.pending); ib.classList.toggle("on", state.tab === "inbox"); $("#inboxBadge").hidden = !n; $("#inboxBadge").textContent = n > 9 ? "9+" : n; ib.setAttribute("aria-label", n ? `Inbox, ${n} unread` : "Inbox"); }
     meFab();
-    { const fb = $("#fastFab"), af = signedIn && !state.pending && state.me ? activeFast(rec(state.me)) : null; fb.hidden = !(signedIn && !state.pending && state.me && (af || rec(state.me).profile.fastPlan || (!isMinor(rec(state.me)) && state.tab === "log"))); if (!fb.hidden) { fb.innerHTML = af ? fastPillText(af) : "⏳ Fast"; fb.classList.toggle("on", !!af); } }
+    { const fb = $("#fastFab"), af = signedIn && !state.pending && state.me ? activeFast(rec(state.me)) : null; fb.hidden = true; /* v94: the Fast tile on Home and the fasting banner replace the floating button, which covered other buttons */ if (!fb.hidden) { fb.innerHTML = af ? fastPillText(af) : "⏳ Fast"; fb.classList.toggle("on", !!af); } }
     { const fp = $("#fastPill"), af = signedIn && !state.pending && state.me ? activeFast(rec(state.me)) : null; fp.hidden = true; /* the round ⏳ button shows the time left */ }
     $("#whoBtn").innerHTML = signedIn ? `${avatarImg(a.avatar)}${esc(a.name.split(" ")[0])} ▾` : "🔒 Sign in";
     document.body.classList.toggle("authed", signedIn && !state.pending);
@@ -1036,7 +1036,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
   function fastPillText(af) { const c = fastClock(af); return c.left > 0 ? `⏳ <b>${fmtHM(c.left).replace(" min", "m").replace(" h ", "h ")}</b> left` : "⏳ <b>Goal reached</b>"; }
   // v90 Fasting adults eat one meal: a fasting day is a day with a fast running, or one that ended today.
   const FAST_MEAL = "Break fast meal";
-  const fastDayOne = (r) => !isMinor(r) && state.date === todayStr() && (!!activeFast(r) || fastsOn(r, todayStr()).length > 0);
+  const fastDayOne = (r) => { if (isMinor(r) || state.date !== todayStr()) return false; const af = activeFast(r); return fastsOn(r, todayStr()).length > 0 || (!!af && af.start.slice(0, 10) < todayStr()); }; // a fast started today counts tomorrow
   // After a fast ends: show the hours, then go straight to logging the one meal.
   function breakFastModal(hrs, goal, at) {
     const m = modal(`<div class="center"><div style="font-size:52px">${hrs >= goal ? "🎉" : "⏳"}</div><h2>You fasted ${String(hrs).replace(".", ",")} hours</h2>
@@ -1086,7 +1086,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
       return `<section class="card fasting on"><div class="row between"><h2>⏳ Fasting</h2><span class="pill">${af.purpose === "religious" ? "🙏🏾 Religious" : "⚖️ Weight loss"} · ${af.kind === "dry" ? "🌵 Dry" : "💧 Water"} · ${goal} h</span></div>
         <div id="fastwheel">${fastWheel(af.start, goal, af)}</div>
         <p class="note">${pct >= 100 ? "🎉 Goal reached! Break your fast with a proper meal." : `Eating window opens at <b>${opens}</b>. ${af.kind === "dry" ? "Dry fast: nothing to eat or drink." : "Water, black coffee or plain tea only."}`}</p>
-        <p class="note" style="margin:4px 0">⭐ Reach ${goal} hours: <b>+${Math.max(1, POINTS.food - 1)} points</b>. Your one meal after it: <b>+${Math.min(1, POINTS.food)}</b>.</p>
+        <p class="note" style="margin:4px 0">⭐ Finish ${goal} hours: <b>+${fastPoints(goal)} points</b>.</p>
         ${fastPlanLine(goal, opens)}
         <label>I broke my fast at</label><div class="timechips">${[["0", "Now"], ["30", "30 min ago"], ["60", "1 hour ago"]].map(([k, l]) => `<button type="button" class="chip" data-fend="${k}">${l}</button>`).join("")}</div>
         <div class="grid2">${timeSelect("fendTime", nowHM())}<button type="button" class="btn" data-fendgo>End fast</button></div>
@@ -1185,7 +1185,63 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
       <div class="fplans">${[["", "Not fasting"], ...Object.keys(FAST_PLANS).map((k) => [k, k])].map(([k, l]) => `<button type="button" class="jopt ${cur === k ? "on" : ""}" data-fplan="${k}">${l}${k ? `<small>${FAST_PLANS[k]} h fast · ${24 - FAST_PLANS[k]} h eating</small>` : ""}</button>`).join("")}</div>
       <p class="note">⚠️ Not advised if you are pregnant or breastfeeding, have diabetes on medication, or have had an eating disorder: speak to your doctor first. While fasting: water, black coffee or plain tea only. Stop if you feel dizzy or unwell.</p></section>`;
   }
-  function viewFast() { const r = rec(state.me); return `${fastBanner()}${fastingCard(true)}${r.profile.fastPlan ? `<details class="fold"><summary>⚙️ Change my fasting plan</summary>${fastSetup(r)}</details>` : ""}`; }
+  // ===================== v94 Fasting, simplified: one screen, three states, one big button each =====================
+  // Not fasting: pick hours (pre-selected) and when you last ate, then Start. Fasting: timer and Break my fast. Done: hours, points, log the one meal.
+  const FAST_GOALS = [12, 14, 16, 18, 20, 24], KID_GOALS = [12, 14];
+  const planFor = (h) => Object.keys(FAST_PLANS).find((k) => FAST_PLANS[k] === h) || "";
+  function viewFast() {
+    const r = rec(state.me), kid = isMinor(r), af = activeFast(r), t = todayStr(), done = fastsOn(r, t).pop(), lastF = (r.fasts || []).slice(-1)[0] || {};
+    const goals = kid ? KID_GOALS : FAST_GOALS, goal = state.fGoal || (af && af.goal) || FAST_PLANS[r.profile.fastPlan] || lastF.goal || (kid ? 12 : 16);
+    const strip = (() => { const w = []; for (let i = 6; i >= 0; i--) { const d = addDays(t, -i); w.push([d, fastDone(r, d)]); } return `<div class="fstrip">${w.map(([d, ok]) => `<div class="${ok ? "ok" : ""}"><small>${fmtDate(d, { weekday: "short" }).slice(0, 2)}</small><b>${ok ? "✓" : "·"}</b></div>`).join("")}</div>`; })();
+    const ptsFor = (h) => fastPoints(h), pts = `<p class="note" style="margin:6px 0 0">⭐ Finish your ${(af && af.goal) || goal} h fast: <b>+${ptsFor((af && af.goal) || goal)} points</b> (12 h 1 · 14 h 2 · 16 h 3 · 18 h 4 · 20 h 5 · 24 h 6), on top of your food points. A fast counts on the day you break it.</p>`;
+    if (af) {
+      const c = fastClock(af), pct = Math.min(100, Math.round((c.done / (af.goal * 60)) * 100)), opens = new Date((fastMin(af.start) + af.goal * 60) * 60000).toISOString().slice(11, 16);
+      return `<section class="card fastnew on"><div class="row between"><h2>⏳ Fasting</h2><span class="pill">${af.kind === "dry" ? "🌵 Dry" : "💧 Water"} · ${af.goal} h</span></div>
+        <div class="fbig">${c.left > 0 ? `<b>${fmtHM(c.done)}</b> done · <b>${fmtHM(c.left)}</b> to go` : `🎉 <b>Goal reached:</b> ${fmtHM(c.done)}`}</div>
+        <p class="note center" style="margin:2px 0 10px">${c.left > 0 ? `You can eat at <b>${opens}</b>. ${af.kind === "dry" ? "Nothing to eat or drink until then." : "Water, black coffee or plain tea only."}` : "Break your fast with one proper, balanced meal."}</p>
+        <button type="button" class="btn full fastgo" data-fbreak="0">🍽️ Break my fast now</button>
+        <div class="timechips center" style="margin-top:8px"><small class="muted">I ate earlier:</small>${[["30", "30 min ago"], ["60", "1 h ago"], ["120", "2 h ago"]].map(([k, l]) => `<button type="button" class="chip" data-fbreak="${k}">${l}</button>`).join("")}</div>
+        <div id="fastwheel">${fastWheel(af.start, af.goal, af)}</div>
+        ${pts}<div class="row between" style="margin-top:10px">${c.left > 0 ? `<button type="button" class="btn ghost small" data-urge>🌊 Hungry?</button>` : "<span></span>"}<button type="button" class="linkbtn" data-fcancel>Started by mistake? Remove</button></div>${strip}</section>`;
+    }
+    const lf = lastFoodTime(r), backs = [["0", "Now"], ...(lf ? [["last:" + lf, `My last meal (${lf.slice(0, 10) === t ? "" : "yesterday "}${lf.slice(11)})`]] : []), ["60", "1 h ago"], ["120", "2 h ago"], ["180", "3 h ago"]];
+    const from = state.fFrom || (lf ? "last:" + lf : "0"), kind = kid ? "water" : state.fKind || lastF.kind || "water", purpose = state.fPurpose || lastF.purpose || "weight";
+    const mealLogged = (r.foods || []).some((f) => f.date === t && f.meal === FAST_MEAL), mealKcal = (r.foods || []).filter((f) => f.date === t && f.meal === FAST_MEAL).reduce((a, f) => a + (f.kcal || 0), 0);
+    const doneCard = done ? `<section class="card fastnew done"><h2>${done.hours >= done.goal ? "✅" : "⏹️"} Today's fast: ${String(done.hours).replace(".", ",")} hours</h2>
+        <p style="margin:4px 0">${done.hours >= done.goal ? `Goal of ${done.goal} h reached: <b>+${fastPoints(done.goal)} points</b>.` : `Goal was ${done.goal} h. Every hour counts; aim for it next time.`}</p>
+        ${kid ? "" : mealLogged ? `<p style="margin:4px 0">🍽️ Your one meal is logged: <b>${fmt(mealKcal)} kcal</b>.</p>` : `<button type="button" class="btn full fastgo" data-fmeal>📸 Log my one meal</button>`}</section>` : "";
+    return `${doneCard}<section class="card fastnew"><h2>⏳ ${done ? "Start another fast" : "Start a fast"}</h2>
+      <label>How many hours?</label><div class="fchips">${goals.map((h) => `<button type="button" class="chip ${h === goal ? "on" : ""}" data-fgoal="${h}">${h} h</button>`).join("")}</div>
+      <label>When did you last eat?</label><div class="fchips">${backs.map(([k, l]) => `<button type="button" class="chip ${k === from ? "on" : ""}" data-ffrom="${k}">${esc(l)}</button>`).join("")}</div>
+      ${kid ? `<p class="note">💧 Water fast only. A parent is told when you start.</p>` : `<div class="grid2 fopts"><div class="seg">${[["water", "💧 Water"], ["dry", "🌵 Dry"]].map(([k, l]) => `<button type="button" class="${kind === k ? "on" : ""}" data-fkind2="${k}">${l}</button>`).join("")}</div><div class="seg">${[["weight", "⚖️ Weight"], ["religious", "🙏🏾 Faith"]].map(([k, l]) => `<button type="button" class="${purpose === k ? "on" : ""}" data-fpur2="${k}">${l}</button>`).join("")}</div></div>`}
+      <button type="button" class="btn full fastgo" data-fgo>⏳ Start my ${goal} hour fast</button>${pts}
+      <details class="fold" style="margin-top:8px"><summary>⚠️ Is fasting safe for me?</summary><p class="note">Not advised if you are pregnant or breastfeeding, have diabetes on medication, or have had an eating disorder: speak to your doctor first. While fasting: water, black coffee or plain tea only (nothing at all on a dry fast). Stop if you feel dizzy or unwell.</p></details>${strip}</section>`;
+  }
+  function bindFast(v) {
+    const busy = (b, txt) => { if (!b) return; b.disabled = true; b.dataset.label = b.textContent; b.textContent = txt; };
+    $$("[data-fgoal]", v).forEach((b) => b.addEventListener("click", () => { state.fGoal = Number(b.dataset.fgoal); render(); }));
+    $$("[data-ffrom]", v).forEach((b) => b.addEventListener("click", () => { state.fFrom = b.dataset.ffrom; $$("[data-ffrom]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
+    $$("[data-fkind2]", v).forEach((b) => b.addEventListener("click", () => { state.fKind = b.dataset.fkind2; $$("[data-fkind2]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
+    $$("[data-fpur2]", v).forEach((b) => b.addEventListener("click", () => { state.fPurpose = b.dataset.fpur2; $$("[data-fpur2]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
+    $("[data-fgo]", v)?.addEventListener("click", async (e) => {
+      const r = rec(state.me), kid = isMinor(r), lastF = (r.fasts || []).slice(-1)[0] || {}, goal = Number(($("[data-fgoal].on", v) || {}).dataset?.fgoal || 16);
+      const fr = ($("[data-ffrom].on", v) || {}).dataset?.ffrom || "0", start = fr.startsWith("last:") ? fr.slice(5) : minusMin(Number(fr));
+      const kind = kid ? "water" : ($("[data-fkind2].on", v) || {}).dataset?.fkind2 || "water", purpose = ($("[data-fpur2].on", v) || {}).dataset?.fpur2 || lastF.purpose || "weight";
+      busy(e.currentTarget, "Starting…");
+      const ok = await send({ member: state.me, action: "add", type: "fasts", entry: { id: uid(), date: todayStr(), start, end: null, goal, kind, purpose } });
+      if (!ok) { e.currentTarget.disabled = false; e.currentTarget.textContent = e.currentTarget.dataset.label; return; }
+      const pl = planFor(goal); if (pl && rec(state.me).profile.fastPlan !== pl) send({ member: state.me, action: "profile", profile: { ...defaultProfile(), ...rec(state.me).profile, fastPlan: pl } });
+      state.fGoal = null; state.fFrom = null; render(); toast(purpose === "religious" ? "🙏🏾 Fast started. Stay strong!" : "⏳ Fast started. You've got this!");
+    });
+    $$("[data-fbreak]", v).forEach((b) => b.addEventListener("click", async () => {
+      const af = activeFast(rec(state.me)); if (!af) return; const back = Number(b.dataset.fbreak), at = minusMin(back), tm = at.slice(11);
+      const end = at, hrs = Math.round(((fastMin(end) - fastMin(af.start)) / 60) * 10) / 10; if (hrs <= 0) return toast("The fast must end after it started.");
+      busy(b, "Saving…");
+      if (await send({ member: state.me, action: "add", type: "fasts", entry: { ...af, date: todayStr(), end } })) { render(); if (!isMinor(rec(state.me))) breakFastModal(hrs, af.goal, tm); else toast(`${hrs >= af.goal ? "🎉" : "⏹️"} ${String(hrs).replace(".", ",")} hour fast. Well done!`); }
+      else { b.disabled = false; b.textContent = b.dataset.label; }
+    }));
+    $("[data-fmeal]", v)?.addEventListener("click", () => { state.foodMeal = FAST_MEAL; state.logMode = "food"; go("log"); setTimeout(() => openAdultPlate(), 250); });
+  }
 
   // Save to home screen (installable app)
   const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
@@ -1619,7 +1675,6 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     if (isJunior() && !state.junDetail) return `${needCheckin() ? bigCheckin() : festButton(r) + wrapButton(r)}
       ${catchWeighCard(r)}
       ${fastBanner()}
-      ${r.profile.fastPlan && !activeFast(r) ? fastingCard() : ""}
       ${juniorCard()}
       ${deficitCard(r)}
       ${helpRow()}
@@ -1635,7 +1690,6 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
       ${nagsCard(r)}
       ${helpRow()}
       ${maintenanceCard()}
-      ${r.profile.fastPlan && !activeFast(r) ? fastingCard() : ""}
       ${weeklyReportCard()}
       ${announcementsCard()}
       ${childrenCard()}
@@ -2934,7 +2988,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
   function nagsCard(r) {
     const n = nags(r, todayStr()); if (!n.length) return "";
     const row = (x) => `<button type="button" class="nagrow" data-go="${x.go}"><span>${x.icon}</span><span class="grow"><b>${esc(x.text)}</b><small>${esc(x.fix)}</small></span><span>›</span></button>`;
-    return `<details class="card nags fold"><summary>⚠️ This week, watch out (${n.length})</summary>${n.map(row).join("")}</details>`;
+    return `<section class="card nags"><details class="fold"><summary>⚠️ This week, watch out (${n.length})</summary>${n.map(row).join("")}</details></section>`;
   }
   function commitCard(r) {
     if (isMinor(r)) return "";
@@ -4441,6 +4495,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     // Mind game
     $$("[data-urge]", v).forEach((b) => b.addEventListener("click", urgeGame));
     $$("[data-fatman]", v).forEach((b) => b.addEventListener("click", fatManBurst));
+    if ($(".fastnew", v)) bindFast(v);
     $$("[data-coachme]", v).forEach((b) => b.addEventListener("click", coachModal));
     $$("[data-vcheer]", v).forEach((b) => b.addEventListener("click", async () => { b.disabled = true; if (await send({ action: "vcheer", id: b.dataset.vcheer, to: b.dataset.to })) { render(); toast("👏🏾 Cheer sent!"); } else b.disabled = false; }));
     $$("[data-react]", v).forEach((b) => b.addEventListener("click", async () => { $$(`[data-react="${b.dataset.react}"]`, v).forEach((x) => (x.disabled = true)); if (await send({ action: "vcheer", id: b.dataset.react, to: b.dataset.to, emoji: b.dataset.emoji })) { render(); toast(`${b.dataset.emoji} Sent!`); } }));
