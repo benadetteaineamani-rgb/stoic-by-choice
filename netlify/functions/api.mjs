@@ -292,7 +292,7 @@ async function markJoined(memberId) {
 
 // ---------- validation of participant entries ----------
 const ABOUT_KEYS = ["favFoods", "favExercise", "biggestChallenge", "motivation", "support"];
-const TYPES = ["foods", "exercises", "weights", "treats", "tasks", "reflections", "challenges", "water", "sleep", "steps", "checkins", "measures", "routine", "quick", "fasts", "struggles", "urges", "moments", "letters", "victories", "monthrefl"];
+const TYPES = ["foods", "exercises", "weights", "treats", "tasks", "reflections", "challenges", "water", "sleep", "steps", "checkins", "measures", "routine", "quick", "fasts", "struggles", "urges", "moments", "letters", "victories", "monthrefl", "overeats"];
 const addDaysISO = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 function cleanEntry(type, e = {}, today) {
   const base = { id: str(e.id, 40) || rid(6), date: isDate(e.date) ? e.date : null };
@@ -356,6 +356,7 @@ function cleanOther(type, e, base, today) {
     if (!/^\d{4}-\d{2}$/.test(e.month || "")) throw httpErr(400, "Month missing.");
     return { ...base, month: e.month, a1: str(e.a1, 600), a2: str(e.a2, 600), a3: str(e.a3, 600), a4: str(e.a4, 600) };
   }
+  if (type === "overeats") return { ...base, time: saTime() }; // v91: "I ate too much" button: the day is recorded as not disciplined with food
   if (type === "struggles") {
     const kinds = ["cravings", "tired", "mood", "time", "motivation", "hungry", "pain", "scale", "other", "better"];
     if (!kinds.includes(e.kind)) throw httpErr(400, "Please choose what is hard.");
@@ -526,6 +527,7 @@ async function handleData(req, body) {
   } else if (body.action === "add" && TYPES.includes(body.type)) {
     const e = cleanEntry(body.type, body.entry, today);
     if (body.type === "routine") r.routine = (r.routine || []).filter((x) => !(x.date === e.date && x.kind === e.kind));
+    if (body.type === "overeats") r.overeats = (r.overeats || []).filter((x) => x.date !== today);
     if (body.type === "struggles" && e.kind !== "better") {
       // Tell the administrator (and the parents of an under 18) so someone can reach out.
       const LBL = { cravings: "cravings", tired: "tiredness", mood: "low mood or stress", time: "no time", motivation: "motivation", hungry: "hunger", pain: "pain or injury", scale: "the scale not moving", other: "something else" };
