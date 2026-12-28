@@ -359,6 +359,7 @@ export const PIC_FOODS = {
   peanutbutter: [["peanutbutter", 1]], nutella: [["nutella", 1]], jam: [["jam", 1]], butter: [["butter", 1]], mayonnaise: [["mayo", 1]], oil: [["oil", 1]], sugar: [["sugar", 1]], tomsauce: [["tomsauce", 1]], atchar: [["atchar", 1]], honey: [["honey", 1]], gravy: [["gravy", 1]],
   juice: [["juice", 1]], rooibos: [["rooibos", 1]], teasugar: [["teasugar", 1]], coffeesugar: [["coffeesugar", 1]], fizzy: [["coke", 1]], dietfizzy: [["diet", 1]], mageu: [["mageu", 1]], hotchoc: [["hotchoc", 1]], smoothie: [["smoothie", 1]],
   energydrink: [["energy", 1]], beer: [["beer", 1]], wine: [["wine", 1]], cider: [["cider", 1]], spirits: [["spirits", 1]],
+  onion: [["onion", 30]], greenpepper: [["greenpepper", 40]], lettuce: [["p_lettuce", 50]], babymarrow: [["babymarrow", 100]], gemsquash: [["gemsquash", 150]], brinjal: [["brinjal", 80]],
   digestivesf: [["digestivesf", 1]], greentea: [["greentea", 1]], gatsby: [["gatsby", 1]], acvwater: [["acvwater", 1]], vetkoek: [["vetkoek", 1]], chips: [["chips", 1]], pizza: [["pizza", 1]], burger: [["burger", 1]], hotdog: [["hotdog", 1]], kota: [["kota", 1]], bunny: [["bunny", 1]], worsroll: [["worsroll", 1]], wrap: [["wrap", 1]], pie: [["pie", 1]],
   samoosa: [["samoosa", 1]], sausageroll: [["sausageroll", 1]], toastie: [["toastie", 1]], crisps: [["crisps", 1]], chocbar: [["chocbar", 1]], biscuits: [["mariebiscuits", 0.5]], cookies: [["cookies", 0.5]], muffin: [["muffin", 1]],
   doughnut: [["doughnut", 1]], koeksister: [["koeksister", 1]], cake: [["cake", 1]], icecream: [["icecream", 0.5]], popcorn: [["popcorn", 1]], peanuts: [["peanuts", 1]], sweets: [["sweets", 1]], gum: [["gum", 1]],
@@ -372,3 +373,8 @@ export function picInfo(key) {
   const serving = parts.length > 1 ? parts.map(([id, q]) => `${q}${FOOD_BY_ID[id].unit ? " " + FOOD_BY_ID[id].unit : ""} ${FOOD_BY_ID[id].name.split(/[,(]/)[0].trim().toLowerCase()}`).join(" + ") : f0.unit ? `${q0} ${f0.unit}` : q0 === 1 ? f0.serving : q0 === 0.5 && /^2 /.test(f0.serving) ? "1" : `${q0} × ${f0.serving}`;
   return { kcal: Math.round(kcal), serving };
 }
+
+// v90 Veg mix: tick the vegetables, pick one amount for all; the amount is shared out by weight. [foodId, grams per serving for serving foods]
+export const VEG_MIX = { tomato: ["p_tomato"], onion: ["onion"], greenpepper: ["greenpepper"], lettuce: ["p_lettuce"], cucumber: ["p_cucumber"], spinach: ["spinach"], cabbage: ["p_cabbage"], carrots: ["carrots", 80],
+  mushrooms: ["mushrooms"], broccoli: ["p_broccoli"], cauliflower: ["cauliflower"], babymarrow: ["babymarrow"], gemsquash: ["gemsquash"], butternut: ["butternut", 200], greenbeans: ["greenbeans", 65], peas: ["peas", 80], sweetcorn: ["sweetcorn", 80], brinjal: ["brinjal"] };
+export const VEG_AMOUNTS = [[80, "½ cup"], [160, "1 cup"], [320, "2 cups"]];

@@ -179,10 +179,10 @@ function planFlags(r, d, foods, weekFoods) {
 const PROVITA_EQ = { provita: 1, provita2: 2, ryvita: 2, ricecake: 2 }; // 1 Ryvita or rice cake = 2 Provitas
 /** Portions in one logged item, e.g. "2 medium" oranges = 2. */
 const portions = (f) => { const x = FOOD_BY_ID[f.foodId]; const n = x ? parseFloat(x.serving) : NaN; return (Number.isFinite(n) && n >= 1 && n <= 5 && !x.unit ? n : 1) * (f.qty || 1); };
-const MEAL_SLOT = { Breakfast: 1, "Meal 1": 1, Lunch: 2, "Meal 2": 2, Dinner: 3, "Meal 3": 3 }; // active minutes needed for the Move points (or reach the step goal)
+const MEAL_SLOT = { "Break fast meal": 1, Breakfast: 1, "Meal 1": 1, Lunch: 2, "Meal 2": 2, Dinner: 3, "Meal 3": 3 }; // active minutes needed for the Move points (or reach the step goal)
 export const POINTS_VERSION = 2;
 // Bumped with every release. The server (same deploy) reports its version; a phone running an older copy reloads itself.
-export const APP_VERSION = "89";
+export const APP_VERSION = "93";
 
 export const KCAL_PER_KG = 7700;
 
@@ -201,7 +201,7 @@ export function todaySA(now = new Date()) {
 /** The time now in South Africa, "HH:MM". */
 export function nowSA(now = new Date()) { return new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Johannesburg", hour: "2-digit", minute: "2-digit", hour12: false }).format(now); }
 export const holiday = (d) => HOLIDAYS[d] || null;
-export const emptyRecord = () => ({ profile: {}, foods: [], exercises: [], weights: [], treats: [], tasks: [], reflections: [], challenges: [], water: [], sleep: [], steps: [], checkins: [], measures: [], routine: [], quick: [], fasts: [], struggles: [], urges: [], moments: [], letters: [], victories: [], monthrefl: [] });
+export const emptyRecord = () => ({ profile: {}, foods: [], exercises: [], weights: [], treats: [], tasks: [], reflections: [], challenges: [], water: [], sleep: [], steps: [], checkins: [], measures: [], routine: [], quick: [], fasts: [], struggles: [], urges: [], moments: [], letters: [], victories: [], monthrefl: [], overeats: [] });
 // Picture journal: tap what you did today, no writing needed.
 export const JOURNAL_CHECKS = [
   ["veg", "🥦", "I ate vegetables"], ["fruit", "🍎", "I ate fruit"], ["water", "🥛", "I drank water"], ["moved", "🏃🏾", "I moved my body"],
@@ -347,6 +347,28 @@ export function makeEngine(ctx) {
   const activeMinutes = (r, d) => r.exercises.filter((e) => e.date === d).reduce((a, e) => a + (e.minutes || 0), 0) + ({ yes: MOVE_MINUTES, bit: 10 }[quickOn(r, d, "move")] || 0);
   /** The daily scorecard: the ONLY source of daily points. Each item counts once per day. */
   /** Meals logged on a day (Breakfast or Meal 1, Lunch or Meal 2, Dinner or Meal 3; snacks do not count) and whether it was too little food. */
+  // v90 Deficit corner: what was not done (calories over budget, movement minutes short) is carried until the person clears it.
+  // Starts 28 Dec 2026. Moving more clears both (minutes, and the calories burnt); eating under budget clears calories (at most 300 kcal a day,
+  // and only on days with enough food, so nobody is pushed to starve). Days with no food logged add nothing to the calorie part. Children: minutes only.
+  const DEFICIT_FROM = "2026-12-28", SKIP_RULE_FROM = "2026-12-28";
+  function deficit(r) {
+    const t = today(), en = energy(r), kid = isMinor(r), start = [DEFICIT_FROM, r.profile.joinedDate || DEFICIT_FROM].sort().pop(), sg = stepGoal();
+    let kcal = 0, mins = 0; const days = [];
+    for (let d = start; d < t; d = addDays(d, 1)) {
+      const m = activeMinutes(r, d), stepsOk = daySteps(r, d) >= sg, short = stepsOk ? 0 : Math.max(0, MOVE_MINUTES - m), extra = Math.max(0, m - MOVE_MINUTES);
+      const tot = dayTotals(r, d), ate = r.foods.some((f) => f.date === d), burnPerMin = m ? tot.burned / m : 5;
+      let dk = 0; const dm = short - extra;
+      const big = (r.overeats || []).some((x) => x.date === d);
+      if (!kid && big && !ate) dk += 500; // "I ate too much" with nothing logged: about 500 kcal over
+      if (!kid && en && ate) { const net = tot.eaten - en.target; dk = net > 0 ? net : -Math.min(300, tot.eaten >= eating(r, d).minKcal ? -net : 0); }
+      if (!kid) dk -= Math.round(extra * burnPerMin);
+      mins = Math.max(0, mins + dm); if (!kid) kcal = Math.max(0, kcal + dk);
+      if (short || dk > 0) days.push({ d, short, over: Math.max(0, dk) });
+    }
+    const tm = activeMinutes(r, t), tt = dayTotals(r, t);
+    const walk = Math.round((mins + kcal / 5) / 5) * 5; // brisk walking burns about 5 kcal a minute
+    return { kcal: Math.round(kcal), mins: Math.round(mins), clear: kcal < 1 && mins < 1, walk, kid, days, today: { mins: tm, need: MOVE_MINUTES, eaten: tt.eaten, target: en ? en.target : null } };
+  }
   // Fasting: the fasts that ended on a day, whether the goal was reached, and the active fast (if any).
   const fastsOn = (r, d) => (r.fasts || []).filter((x) => x.end && x.end.slice(0, 10) === d).map((x) => ({ ...x, hours: Math.round(((fastMin(x.end) - fastMin(x.start)) / 60) * 10) / 10 }));
   const fastDone = (r, d) => fastsOn(r, d).some((x) => x.hours >= (x.goal || 16));
@@ -422,15 +444,17 @@ export function makeEngine(ctx) {
   }
   function eating(r, d) {
     const foods = r.foods.filter((f) => f.date === d);
-    const fh = fastHoursOn(r, d), need = mealsForFast(fh);
+    const fh = fastHoursOn(r, d), need = fh > 0 && !isMinor(r) && d >= SKIP_RULE_FROM ? 1 : mealsForFast(fh); // v90 (from 28 Dec): adults who fast eat one meal
     // Drinks, supplements and medicines do not make a meal (a Panado or a coffee at breakfast is not breakfast).
     const meals = new Set(foods.filter((f) => !NOT_A_MEAL.has((FOOD_BY_ID[f.foodId] || {}).cat)).map((f) => MEAL_SLOT[f.meal]).filter(Boolean)).size;
     const kcal = foods.reduce((a, f) => a + (f.kcal || 0), 0), onPlan = !!PLANS[(r.profile.name || "").split(" ")[0].toLowerCase()];
-    const minKcal = onPlan ? 0 : isMinor(r) ? 1200 : 800;
+    // v90 (from 28 Dec 2026, adults): skipping a meal is not flagged; eating too few calories is (under 1 000 kcal a day).
+    const skipOk = d >= SKIP_RULE_FROM && !isMinor(r), minKcal = onPlan ? 0 : isMinor(r) ? 1200 : skipOk ? 1000 : 800;
     const fruit = foods.filter((f) => (FOOD_BY_ID[f.foodId] || {}).cat === "Fruit").reduce((a, f) => a + portions(f), 0);
     const plan = PLANS[(r.profile.name || "").split(" ")[0].toLowerCase()];
     const provitas = foods.reduce((a, f) => a + (PROVITA_EQ[f.foodId] || 0) * (f.qty || 1), 0);
-    const flags = [];
+    const flags = [], overate = (r.overeats || []).some((x) => x.date === d);
+    if (overate) flags.push({ k: "overate", label: "Not disciplined with food today", how: "You pressed \"I ate too much\". Tomorrow: plan your meals and drink water first" });
     if (fruit > (plan ? plan.fruit : FRUIT_ALLOWANCE)) flags.push({ k: "fruit", label: "Too much fruit", how: `${fruit} fruits today. The allowance is ${plan ? plan.fruit : FRUIT_ALLOWANCE}: fruit sugar adds up` });
     const provMax = plan ? plan.provita : 6;
     if (provitas > provMax) flags.push({ k: "provita", label: "Too many Provitas", how: `${provitas} today. The allowance is ${provMax}` });
@@ -471,7 +495,7 @@ export function makeEngine(ctx) {
       const qflags = qf === "much" ? [{ k: "quickmuch", label: "Ate too much today", how: "Tomorrow: smaller portions, water before meals, vegetables first" }] : qf === "little" ? [{ k: "quicklittle", label: "Ate too little today", how: "Growing bodies need 3 proper meals. Tell a parent if you were not hungry or could not eat" }] : [];
       return { meals: MEALS_NEEDED, kcal: 0, minKcal: 0, onPlan, fruit: 0, provitas: 0, flags: qflags, tooLittle: false, enough: true, quick: qf };
     }
-    return { meals, kcal, minKcal, onPlan, fruit, provitas, flags, need, fasted: need < MEALS_NEEDED, fastHours: Math.round(fh * 10) / 10, tooLittle: foods.length > 0 && kcal < minKcal, enough: meals >= need && !(kcal < minKcal) };
+    return { meals, kcal, minKcal, onPlan, fruit, provitas, flags, need, fasted: need < MEALS_NEEDED, fastHours: Math.round(fh * 10) / 10, tooLittle: foods.length > 0 && kcal < minKcal, skipOk, overate, enough: !overate && (skipOk ? foods.length > 0 && kcal >= minKcal : meals >= need && !(kcal < minKcal)) };
   }
   /** Result of an official weigh in compared with the previous official weight. Gain −10, no loss or less than the minimum −5 / +3, minimum met +5. */
   // ⚖️🔍 Does the weight change match what was logged? From 21 Dec 2026 (earlier weigh ins and awards stay as they were).
@@ -661,10 +685,10 @@ export function makeEngine(ctx) {
       { k: "checkin", icon: "👋🏾", label: "Check in", how: "Tap the big button first", pts: p.checkin, done: st.any },
       ...(fday ? [
         { k: "fast", icon: "⏳", label: `Fast ${fg.goal} hours`, how: fg.running ? `${fmtH(fg.hours)} so far` : `${fmtH(fg.hours)} fasted`, pts: Math.max(1, p.food - 1), done: fg.done, progress: fg.done ? "" : `${fmtH(fg.hours)} of ${fg.goal} h` },
-        { k: "food", icon: "🍽️", label: `Eat ${eat.need} meal${eat.need === 1 ? "" : "s"} after your fast`, how: eat.quick ? "Tap your meals" : `At least ${eat.minKcal.toLocaleString("en-ZA")} kcal`, pts: Math.min(1, p.food), done: eat.enough, progress: eat.enough ? "" : `${eat.meals} of ${eat.need} meals${eat.tooLittle && eat.meals >= eat.need ? ` · only ${eat.kcal} kcal` : ""}`, warn: !eat.enough },
+        { k: "food", icon: "🍽️", label: `Eat ${eat.need} meal${eat.need === 1 ? "" : "s"} after your fast`, how: eat.quick ? "Tap your meals" : `At least ${eat.minKcal.toLocaleString("en-ZA")} kcal`, pts: Math.min(1, p.food), done: eat.enough, progress: eat.enough ? "" : eat.skipOk ? `${eat.kcal} of ${eat.minKcal} kcal` : `${eat.meals} of ${eat.need} meals${eat.tooLittle && eat.meals >= eat.need ? ` · only ${eat.kcal} kcal` : ""}`, warn: !eat.enough },
       ] : []),
       fday ? null : ruleOn
-        ? { k: "food", icon: "🍽️", label: eat.quick ? "Food check" : eat.fasted ? `Fasting day: eat and log ${eat.need} meal${eat.need === 1 ? "" : "s"}` : "Eat and log 3 meals", how: eat.quick === "meals" ? "Tap breakfast, lunch and dinner" : eat.fasted ? `${String(eat.fastHours).replace(".", ",")} hour fast: ${eat.need === 1 ? "one proper meal" : "two meals"} in your eating window` : eat.quick ? `You said: ${QUICK.food[eat.quick]}` : eat.minKcal ? `Breakfast, lunch and dinner, at least ${eat.minKcal.toLocaleString("en-ZA")} kcal` : "Meal 1, Meal 2 and Meal 3 from your plan", pts: p.food, done: eat.enough, progress: eat.enough ? "" : `${eat.meals} of ${eat.need || MEALS_NEEDED} meals${eat.tooLittle && eat.meals >= (eat.need || MEALS_NEEDED) ? ` · only ${eat.kcal} kcal` : ""}`, warn: !eat.enough }
+        ? { k: "food", icon: "🍽️", label: eat.quick ? "Food check" : eat.fasted ? `Fasting day: eat and log ${eat.need} meal${eat.need === 1 ? "" : "s"}` : eat.skipOk ? "Eat enough and log it" : "Eat and log 3 meals", how: eat.skipOk && !eat.quick ? `At least ${eat.minKcal.toLocaleString("en-ZA")} kcal; skipping a meal is fine` : eat.quick === "meals" ? "Tap breakfast, lunch and dinner" : eat.fasted ? `${String(eat.fastHours).replace(".", ",")} hour fast: ${eat.need === 1 ? "one proper meal" : "two meals"} in your eating window` : eat.quick ? `You said: ${QUICK.food[eat.quick]}` : eat.minKcal ? `Breakfast, lunch and dinner, at least ${eat.minKcal.toLocaleString("en-ZA")} kcal` : "Meal 1, Meal 2 and Meal 3 from your plan", pts: p.food, done: eat.enough, progress: eat.enough ? "" : `${eat.meals} of ${eat.need || MEALS_NEEDED} meals${eat.tooLittle && eat.meals >= (eat.need || MEALS_NEEDED) ? ` · only ${eat.kcal} kcal` : ""}`, warn: !eat.enough }
         : { k: "food", icon: "🍽️", label: "Log your food", how: "At least one meal", pts: p.food, done: st.food },
       { k: "move", icon: "👟", label: "Move", how: `${MOVE_MINUTES} active minutes or ${stepGoal().toLocaleString("en-ZA")} steps`, pts: p.exercise, done: mins >= MOVE_MINUTES || st.stepsGoal, progress: mins >= MOVE_MINUTES || st.stepsGoal ? "" : mins ? `${mins} of ${MOVE_MINUTES} min` : st.steps ? `${st.steps.toLocaleString("en-ZA")} steps` : "" },
       { k: "water", icon: "glass", label: "Drink water", how: dayWaterTarget(r, d) < waterTarget() ? `Dry fast day: ${dayWaterTarget(r, d)} glasses in your eating window` : `${waterTarget()} glasses of 250 ml (${(waterTarget() * 0.25).toString().replace(".", ",")} litres)`, pts: p.water, done: st.waterGoal, progress: st.glasses && !st.waterGoal ? `${st.glasses} of ${dayWaterTarget(r, d)}` : "" },
@@ -683,7 +707,7 @@ export function makeEngine(ctx) {
     const wr = weighResult(r, d); if (wr) items.push({ k: "wresult", icon: wr.pts > 0 ? "📉" : "📈", label: wr.label, how: wr.how, pts: wr.pts, done: true, adminOnly: true, penalty: wr.pts < 0, bonus: wr.pts > 0 });
     { const wm = isWeighDay(d) && weighMatch(r, d); if (wm) items.push({ k: "wmatch", icon: "🔍", label: "Weight does not match the logs", how: `${wm.why}. No weight prizes this time.`, pts: -(P().weighMismatch ?? 10), done: true, adminOnly: true, penalty: true }); }
     // Starving or skipping meals costs points once the day is over (only from the rule date, never on days with nothing logged: those are missed days).
-    if (ruleOn && d < today() && st.any && !eat.enough) items.push({ k: "eat", icon: "⚠️", label: eat.meals < (eat.need || MEALS_NEEDED) ? "Skipped meals" : "Too little food", how: eat.meals < (eat.need || MEALS_NEEDED) ? `Only ${eat.meals} of ${eat.need || MEALS_NEEDED} meals logged` : `Only ${eat.kcal} kcal: starving slows progress and harms health`, pts: p.eatPenalty, done: true, penalty: true });
+    if (ruleOn && d < today() && st.any && !eat.enough && !eat.overate) items.push({ k: "eat", icon: "⚠️", label: !eat.skipOk && eat.meals < (eat.need || MEALS_NEEDED) ? "Skipped meals" : "Too little food", how: !eat.skipOk && eat.meals < (eat.need || MEALS_NEEDED) ? `Only ${eat.meals} of ${eat.need || MEALS_NEEDED} meals logged` : `Only ${eat.kcal} kcal: starving slows progress and harms health`, pts: p.eatPenalty, done: true, penalty: true });
     // Bad habit flags (no points): e.g. more than the daily fruit allowance.
     for (const f of eat.flags) items.push({ k: "flag", icon: "🚩", label: f.label, how: f.how, pts: 0, flag: true, done: false });
     if (d >= FLAG_RULE_FROM && eat.flags.length > FLAG_LIMIT) items.push({ k: "flagpen", icon: "🚩", label: `${eat.flags.length} bad habits today`, how: `More than ${FLAG_LIMIT} flags in one day costs points. Remove a wrong entry if it was a mistake.`, pts: p.flagPenalty, done: true, penalty: true });
@@ -955,7 +979,7 @@ export function makeEngine(ctx) {
 
   return {
     weighDays, isWeighDay, nextWeighDay, lastWeighDay, startWeight, weightOn, latestWeight, isMinor, isChild, habitsOnly, maxRate, planRate,
-    weighMatch, logCover, lossTrusted, quickEntry, badgeHistory, mastery, COIN_LEVELS, coinsOn, coinLevel, bank, passport, PILLARS, pillars, weekWrap, monthWrap, WEEK_TITLES, dayWrap, festDrop, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, beforeJoin, challengeWeeks, currentWeek, challengeMonths, weeks, treats, score, periodScore,
+    weighMatch, logCover, lossTrusted, deficit, quickEntry, badgeHistory, mastery, COIN_LEVELS, coinsOn, coinLevel, bank, passport, PILLARS, pillars, weekWrap, monthWrap, WEEK_TITLES, dayWrap, festDrop, calorieFloor, energy, dayTotals, dayStatus, dayPoints, scorecard, weighResult, activeMinutes, ledger, eating, habitsOn, HABIT_KEYS, bmi, beforeJoin, challengeWeeks, currentWeek, challengeMonths, weeks, treats, score, periodScore,
     bestStreak, challengeDay, computeAll, weekLoss, QUICK, quickOn, QUICK_MEALS, OFF_PLAN, fastsOn, fastDone, activeFast, isFaster, fastHoursOn, struggling, fastGoalOn, windowFor, nags, missedWeighIns, P, T, glasses, waterTarget, sleepTarget, sleepOn, stepGoal, daySteps, dayKm, officialWeightOn,
   };
 }
@@ -1036,7 +1060,7 @@ export const JUNIOR_FOODS = [
   ["lentils", "Lentils", "scoop", "scoops", 0.6, "ld", "protein"], ["vienna", "Viennas", "vienna", "viennas", 0.5, "bl", "protein"], ["bacon", "Bacon", "rasher", "rashers", 0.25, "b", "protein"],
   ["biltong", "Biltong", "handful", "handfuls", 0.5, "s", "protein"], ["amasi", "Amasi (maas)", "glass", "glasses", 0.6, "bs", "drinks"],
   ["chakalaka", "Chakalaka", "scoop", "scoops", 0, "ld", "veg"], ["coleslaw", "Coleslaw", "scoop", "scoops", 0.5, "ld", "veg"], ["beetroot", "Beetroot salad", "scoop", "scoops", 0, "ld", "veg"],
-  ["peas", "Green peas", "scoop", "scoops", 0, "ld", "veg"], ["sweetcorn", "Sweetcorn", "scoop", "scoops", 0.3, "ld", "veg"], ["pumpkin", "Pumpkin (sweet)", "scoop", "scoops", 0.5, "ld", "veg"],
+  ["peas", "Green peas", "scoop", "scoops", 0, "ld", "veg"], ["onion", "Onion", "piece", "pieces", 0, "ld", "veg"], ["greenpepper", "Green pepper", "piece", "pieces", 0, "ld", "veg"], ["lettuce", "Lettuce", "cup", "cups", 0, "ld", "veg"], ["babymarrow", "Baby marrow", "scoop", "scoops", 0, "ld", "veg"], ["gemsquash", "Gem squash", "half", "halves", 0, "ld", "veg"], ["brinjal", "Brinjal", "scoop", "scoops", 0, "ld", "veg"], ["sweetcorn", "Sweetcorn", "scoop", "scoops", 0.3, "ld", "veg"], ["pumpkin", "Pumpkin (sweet)", "scoop", "scoops", 0.5, "ld", "veg"],
   ["avocado", "Avocado", "half", "halves", 0.4, "bls", "veg"],
   ["pineapple", "Pineapple", "cup", "cups", 0.2, "bls", "fruit"], ["peach", "Peach", "peach", "peaches", 0.2, "bls", "fruit"], ["guava", "Guava", "guava", "guavas", 0.2, "bls", "fruit"],
   ["litchis", "Litchis", "handful", "handfuls", 0.2, "ls", "fruit"], ["plum", "Plum", "plum", "plums", 0.2, "bls", "fruit"], ["nectarine", "Nectarine", "nectarine", "nectarines", 0.2, "bls", "fruit"],
