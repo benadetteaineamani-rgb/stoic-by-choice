@@ -292,10 +292,10 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
       ${row("🌙", "Sleep 7 hours or more (8 for under 18s)", "+" + POINTS.sleep)}
       ${row("📓", "Journal: tick what you did today", "+" + POINTS.reflect)}
       ${row("🎯", "Daily challenge (Tuesday, Friday, Saturday)", "+" + POINTS.task)}
-      <p class="pgnote">Best possible day: <b>20 points</b> on Tuesday, Friday and Saturday, <b>18</b> on other days (Monday, Wednesday, Thursday and Sunday's challenge is the same as Move, Water, Sleep or Journal, so it ticks itself without extra points). Logging the same thing twice never adds more.</p>
+      <p class="pgnote"><b>Every full day is worth 25 points, for everyone</b>, adults and children, fasting or not. The points above are scaled so your habits always add up to 25. Logging the same thing twice never adds more.</p>
       <h3>⚠️ Lose points</h3>
       ${row("🚫", "A day with nothing logged", POINTS.missed, "neg")}
-      ${row("🍽️", "Too little food (adults: under 1 000 kcal; children: skipped meals)", POINTS.eatPenalty, "neg")}
+      ${row("🍽️", "Too little food (children: skipped meals or too few calories)", POINTS.eatPenalty, "neg")}
       ${row("🚩", "More than 3 bad habit flags in one day (from 22 November)", POINTS.flagPenalty, "neg")}
       <p class="pgnote">Public holidays and days before you joined never lose points. 🚩 Flags are warnings (too much fruit, milk, eating after 9 PM, mixed proteins…). Up to 3 in a day cost nothing; a 4th costs ${Math.abs(POINTS.flagPenalty)} points for that day (once, not per flag).</p>
       <h3>⭐ Extras</h3>
@@ -2208,6 +2208,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
       <div class="wraphero">${bImg(w.art, "b-hero")}<h2>${esc(w.title)}</h2><p>${esc(w.line)}</p></div>
       <div class="wrapbar"><i style="width:${w.pct}%"></i></div><p class="wrappct">${w.pct}% of daily goals achieved</p>
       <div class="wraptiles">${wrapTiles(w, hide).map(([i, v, l, c]) => `<div style="--c:${c}"><span>${i}</span><b>${v}</b><small>${l}</small></div>`).join("")}</div>
+      ${wrapLost(r, d)}
       ${w.badges.length ? `<div class="wrapbadges"><b>🏆 Badges unlocked today</b><div class="badgerow">${w.badges.map(([, n, k]) => `<button type="button" class="badgepick" data-badge="${k}">${bImg(k, "b-chip")}<small>${esc(n)}</small></button>`).join("")}</div></div>` : ""}
       <p class="wrapquote">Every day, I am becoming someone I can rely on.</p>
       <p class="wrapfoot">STOIC BY CHOICE | Self-mastery is the real victory.</p>
@@ -2217,6 +2218,17 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     <details class="fold"><summary>🍽️ What I ate · 🏃🏾 What I did</summary>
       <ul class="wraplist">${foods}</ul><h3 style="margin:12px 0 6px">🏃🏾 What I did</h3><ul class="wraplist">${ex}</ul></details>
     ${meVsYesterday(r, d)}${mirrorCard(r, d)}`;
+  }
+  // v97: Day in a nutshell shows clearly which points were missed and which were taken off.
+  function wrapLost(r, d) {
+    const sc = scorecard(r, d), st = dayStatus(r, d);
+    if (!st.any) return d < todayStr() ? `<div class="wraplost"><b>➖ Points lost today</b><div class="wlrow neg"><span class="grow">🚫 Nothing logged this day</span><b>−${Math.abs(POINTS.missed)}</b></div></div>` : "";
+    const missed = sc.items.filter((x) => !x.done && !x.flag && !x.penalty && !x.adminOnly && x.pts > 0), pen = sc.items.filter((x) => x.penalty && x.pts < 0);
+    const lostN = missed.reduce((a, x) => a + x.pts, 0) - pen.reduce((a, x) => a + x.pts, 0);
+    const icon = (x) => x.icon === "glass" ? "💧" : x.icon;
+    const rows = [...missed.map((x) => `<div class="wlrow"><span class="grow">${icon(x)} ${esc(x.label)}<small>${d === todayStr() ? "Still open: " : "Not done: "}${esc(x.how)}</small></span><b>−${x.pts}</b></div>`),
+      ...pen.map((x) => `<div class="wlrow neg"><span class="grow">${icon(x)} ${esc(x.label)}<small>${esc(x.how)}</small></span><b>−${Math.abs(x.pts)}</b></div>`)].join("");
+    return `<div class="wraplost"><div class="row between"><b>⭐ ${sc.earned} of ${sc.max} points</b><span class="wlpill ${lostN ? "" : "ok"}">${lostN ? `➖ ${lostN} lost` : "✅ Nothing lost"}</span></div>${rows || `<p class="wlok">Every point earned. Well done!</p>`}</div>`;
   }
   // Share image (1080 × 1350), drawn in the logo colours, for WhatsApp and Instagram.
   async function wrapImage(w, first, hide) {

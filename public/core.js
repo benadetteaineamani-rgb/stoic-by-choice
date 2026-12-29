@@ -182,7 +182,7 @@ const portions = (f) => { const x = FOOD_BY_ID[f.foodId]; const n = x ? parseFlo
 const MEAL_SLOT = { "Break fast meal": 1, Breakfast: 1, "Meal 1": 1, Lunch: 2, "Meal 2": 2, Dinner: 3, "Meal 3": 3 }; // active minutes needed for the Move points (or reach the step goal)
 export const POINTS_VERSION = 2;
 // Bumped with every release. The server (same deploy) reports its version; a phone running an older copy reloads itself.
-export const APP_VERSION = "96";
+export const APP_VERSION = "97";
 
 export const KCAL_PER_KG = 7700;
 
@@ -350,6 +350,7 @@ export function makeEngine(ctx) {
   // v90 Deficit corner: what was not done (calories over budget, movement minutes short) is carried until the person clears it.
   // Starts 28 Dec 2026. Moving more clears both (minutes, and the calories burnt); eating under budget clears calories (at most 300 kcal a day,
   // and only on days with enough food, so nobody is pushed to starve). Days with no food logged add nothing to the calorie part. Children: minutes only.
+  const ALIGN_FROM = "2026-12-29", DAY_TOTAL = 25;
   const DEFICIT_FROM = "2026-12-28", SKIP_RULE_FROM = "2026-12-28";
   function deficit(r) {
     const t = today(), en = energy(r), kid = isMinor(r), start = [DEFICIT_FROM, r.profile.joinedDate || DEFICIT_FROM].sort().pop(), sg = stepGoal();
@@ -456,7 +457,7 @@ export function makeEngine(ctx) {
     const meals = new Set(foods.filter((f) => !NOT_A_MEAL.has((FOOD_BY_ID[f.foodId] || {}).cat)).map((f) => MEAL_SLOT[f.meal]).filter(Boolean)).size;
     const kcal = foods.reduce((a, f) => a + (f.kcal || 0), 0), onPlan = !!PLANS[(r.profile.name || "").split(" ")[0].toLowerCase()];
     // v90 (from 28 Dec 2026, adults): skipping a meal is not flagged; eating too few calories is (under 1 000 kcal a day).
-    const skipOk = d >= SKIP_RULE_FROM && !isMinor(r), minKcal = onPlan ? 0 : isMinor(r) ? 1200 : skipOk ? 1000 : 800;
+    const skipOk = d >= SKIP_RULE_FROM && !isMinor(r), minKcal = onPlan || (!isMinor(r) && d >= ALIGN_FROM) ? 0 : isMinor(r) ? 1200 : skipOk ? 1000 : 800; // v97 (from 29 Dec 2026): every adult scores like the plan members: a logged meal counts, no calorie minimum
     const fruit = foods.filter((f) => (FOOD_BY_ID[f.foodId] || {}).cat === "Fruit").reduce((a, f) => a + portions(f), 0);
     const plan = PLANS[(r.profile.name || "").split(" ")[0].toLowerCase()];
     const provitas = foods.reduce((a, f) => a + (PROVITA_EQ[f.foodId] || 0) * (f.qty || 1), 0);
@@ -692,10 +693,10 @@ export function makeEngine(ctx) {
       { k: "checkin", icon: "👋🏾", label: "Check in", how: "Tap the big button first", pts: p.checkin, done: st.any },
       ...(fday ? [
         { k: "fast", icon: "⏳", label: `Fast ${fg.goal} hours`, how: fg.running ? `${fmtH(fg.hours)} so far` : `${fmtH(fg.hours)} fasted`, pts: d >= SKIP_RULE_FROM ? fastPoints(fg.goal) : Math.max(1, p.food - 1), done: fg.done, progress: fg.done ? "" : `${fmtH(fg.hours)} of ${fg.goal} h` },
-        { k: "food", icon: "🍽️", label: `Eat ${eat.need} meal${eat.need === 1 ? "" : "s"} after your fast`, how: eat.quick ? "Tap your meals" : `At least ${eat.minKcal.toLocaleString("en-ZA")} kcal`, pts: d >= SKIP_RULE_FROM ? p.food : Math.min(1, p.food), done: eat.enough, progress: eat.enough ? "" : eat.skipOk ? `${eat.kcal} of ${eat.minKcal} kcal` : `${eat.meals} of ${eat.need} meals${eat.tooLittle && eat.meals >= eat.need ? ` · only ${eat.kcal} kcal` : ""}`, warn: !eat.enough },
+        { k: "food", icon: "🍽️", label: `Eat ${eat.need} meal${eat.need === 1 ? "" : "s"} after your fast`, how: eat.quick ? "Tap your meals" : eat.minKcal ? `At least ${eat.minKcal.toLocaleString("en-ZA")} kcal` : "Log your meal after the fast", pts: d >= SKIP_RULE_FROM ? p.food : Math.min(1, p.food), done: eat.enough, progress: eat.enough ? "" : eat.skipOk ? `${eat.kcal} of ${eat.minKcal} kcal` : `${eat.meals} of ${eat.need} meals${eat.tooLittle && eat.meals >= eat.need ? ` · only ${eat.kcal} kcal` : ""}`, warn: !eat.enough },
       ] : []),
       fday ? null : ruleOn
-        ? { k: "food", icon: "🍽️", label: eat.quick ? "Food check" : eat.fasted ? `Fasting day: eat and log ${eat.need} meal${eat.need === 1 ? "" : "s"}` : eat.skipOk ? "Eat enough and log it" : "Eat and log 3 meals", how: eat.skipOk && !eat.quick ? `At least ${eat.minKcal.toLocaleString("en-ZA")} kcal; skipping a meal is fine` : eat.quick === "meals" ? "Tap breakfast, lunch and dinner" : eat.fasted ? `${String(eat.fastHours).replace(".", ",")} hour fast: ${eat.need === 1 ? "one proper meal" : "two meals"} in your eating window` : eat.quick ? `You said: ${QUICK.food[eat.quick]}` : eat.minKcal ? `Breakfast, lunch and dinner, at least ${eat.minKcal.toLocaleString("en-ZA")} kcal` : "Meal 1, Meal 2 and Meal 3 from your plan", pts: p.food, done: eat.enough, progress: eat.enough ? "" : `${eat.meals} of ${eat.need || MEALS_NEEDED} meals${eat.tooLittle && eat.meals >= (eat.need || MEALS_NEEDED) ? ` · only ${eat.kcal} kcal` : ""}`, warn: !eat.enough }
+        ? { k: "food", icon: "🍽️", label: eat.quick ? "Food check" : eat.fasted ? `Fasting day: eat and log ${eat.need} meal${eat.need === 1 ? "" : "s"}` : eat.skipOk ? "Eat enough and log it" : "Eat and log 3 meals", how: eat.skipOk && !eat.quick ? (eat.minKcal ? `At least ${eat.minKcal.toLocaleString("en-ZA")} kcal; skipping a meal is fine` : "Log what you eat; skipping a meal is fine") : eat.quick === "meals" ? "Tap breakfast, lunch and dinner" : eat.fasted ? `${String(eat.fastHours).replace(".", ",")} hour fast: ${eat.need === 1 ? "one proper meal" : "two meals"} in your eating window` : eat.quick ? `You said: ${QUICK.food[eat.quick]}` : eat.minKcal ? `Breakfast, lunch and dinner, at least ${eat.minKcal.toLocaleString("en-ZA")} kcal` : "Meal 1, Meal 2 and Meal 3 from your plan", pts: p.food, done: eat.enough, progress: eat.enough ? "" : `${eat.meals} of ${eat.need || MEALS_NEEDED} meals${eat.tooLittle && eat.meals >= (eat.need || MEALS_NEEDED) ? ` · only ${eat.kcal} kcal` : ""}`, warn: !eat.enough }
         : { k: "food", icon: "🍽️", label: "Log your food", how: "At least one meal", pts: p.food, done: st.food },
       { k: "move", icon: "👟", label: "Move", how: `${MOVE_MINUTES} active minutes or ${stepGoal().toLocaleString("en-ZA")} steps`, pts: p.exercise, done: mins >= MOVE_MINUTES || st.stepsGoal, progress: mins >= MOVE_MINUTES || st.stepsGoal ? "" : mins ? `${mins} of ${MOVE_MINUTES} min` : st.steps ? `${st.steps.toLocaleString("en-ZA")} steps` : "" },
       { k: "water", icon: "glass", label: "Drink water", how: dayWaterTarget(r, d) < waterTarget() ? `Dry fast day: ${dayWaterTarget(r, d)} glasses in your eating window` : `${waterTarget()} glasses of 250 ml (${(waterTarget() * 0.25).toString().replace(".", ",")} litres)`, pts: p.water, done: st.waterGoal, progress: st.glasses && !st.waterGoal ? `${st.glasses} of ${dayWaterTarget(r, d)}` : "" },
@@ -718,6 +719,16 @@ export function makeEngine(ctx) {
     // Bad habit flags (no points): e.g. more than the daily fruit allowance.
     for (const f of eat.flags) items.push({ k: "flag", icon: "🚩", label: f.label, how: f.how, pts: 0, flag: true, done: false });
     if (d >= FLAG_RULE_FROM && eat.flags.length > FLAG_LIMIT) items.push({ k: "flagpen", icon: "🚩", label: `${eat.flags.length} bad habits today`, how: `More than ${FLAG_LIMIT} flags in one day costs points. Remove a wrong entry if it was a mistake.`, pts: p.flagPenalty, done: true, penalty: true });
+    // v97 (from 29 Dec 2026): every full day is worth the same for everyone, adults and children: the habits are scaled to add up to 25.
+    const counted = (x) => !x.adminOnly && !x.penalty && !x.flag && x.k !== "wresult" && x.pts > 0;
+    if (d >= ALIGN_FROM) {
+      const base = items.filter(counted), sum = base.reduce((a, x) => a + x.pts, 0);
+      if (sum > 0 && sum !== DAY_TOTAL) {
+        for (const x of base) x.pts = Math.max(1, Math.round((x.pts * DAY_TOTAL) / sum));
+        const diff = DAY_TOTAL - base.reduce((a, x) => a + x.pts, 0), big = base.reduce((a, x) => (x.pts > a.pts ? x : a), base[0]);
+        big.pts += diff;
+      }
+    }
     const max = items.filter((x) => !x.adminOnly && !x.penalty && !x.flag && x.k !== "wresult").reduce((a, x) => a + x.pts, 0);
     return { items, max, taskDone: !!(items.find((x) => x.k === "task") || {}).done, earned: st.any ? items.filter((x) => x.done).reduce((a, x) => a + x.pts, 0) : 0 };
   }

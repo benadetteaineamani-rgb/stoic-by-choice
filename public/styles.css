@@ -1111,3 +1111,14 @@ body.saving::before { content: ""; position: fixed; top: 0; left: 0; height: 3px
 
 .fexact select { margin-top: 4px; min-height: 44px; } .fexact { display: block; margin-bottom: 10px; }
 .kidfast.on { border-color: #F9B233; }
+
+/* v97 Day in a nutshell: points lost */
+.wraplost{margin:14px 0 4px;background:#fff;border:2px solid #F9B233;border-radius:16px;padding:12px 14px;text-align:left;color:#14285A}
+.wraplost b{font-size:1.02rem}
+.wlpill{background:#FDE3EC;color:#B0144F;font-weight:800;border-radius:999px;padding:3px 10px;font-size:.9rem;white-space:nowrap}
+.wlpill.ok{background:#E8F4D6;color:#4E7A14}
+.wlrow{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid #F1E6CF}
+.wlrow small{display:block;color:#5A6680;font-weight:600;font-size:.82rem;margin-top:2px}
+.wlrow>b{color:#B0144F;font-weight:900;min-width:34px;text-align:right}
+.wlrow.neg{background:#FFF3F7;border-radius:10px;padding:8px}
+.wlok{margin:8px 0 0;color:#4E7A14;font-weight:700}
