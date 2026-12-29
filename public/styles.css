@@ -1108,3 +1108,6 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button:active:not(:disabled) { transform: scale(.96); filter: brightness(1.15); transition: transform .05s; }
 body.saving::before { content: ""; position: fixed; top: 0; left: 0; height: 3px; width: 40%; z-index: 200; background: linear-gradient(90deg, #F9B233, #F36F2A); animation: savebar 1s linear infinite; }
 @keyframes savebar { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+
+.fexact select { margin-top: 4px; min-height: 44px; } .fexact { display: block; margin-bottom: 10px; }
+.kidfast.on { border-color: #F9B233; }

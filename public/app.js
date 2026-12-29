@@ -194,7 +194,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     }
   }
   async function send(body) {
-    if (["add", "addMany"].includes(body.action) && !["checkins", "struggles", "moments"].includes(body.type) && needCheckin() && !(body.type === "fasts" && activeFast(rec(state.me)))) { checkinFirst(); return false; }
+    if (["add", "addMany"].includes(body.action) && !["checkins", "struggles", "moments", "fasts"].includes(body.type) && needCheckin()) { checkinFirst(); return false; }
     state.busy = true; setSync("Saving…"); document.body.classList.add("saving");
     try { applyState(await api("data", { method: "POST", body })); flushOutbox(); return true; }
     catch (e) {
@@ -1212,7 +1212,8 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
         ${kid ? "" : mealLogged ? `<p style="margin:4px 0">🍽️ Your one meal is logged: <b>${fmt(mealKcal)} kcal</b>.</p>` : `<button type="button" class="btn full fastgo" data-fmeal>📸 Log my one meal</button>`}</section>` : "";
     return `${doneCard}<section class="card fastnew"><h2>⏳ ${done ? "Start another fast" : "Start a fast"}</h2>
       <label>How many hours?</label><div class="fchips">${goals.map((h) => `<button type="button" class="chip ${h === goal ? "on" : ""}" data-fgoal="${h}">${h} h</button>`).join("")}</div>
-      <label>When did you last eat?</label><div class="fchips">${backs.map(([k, l]) => `<button type="button" class="chip ${k === from ? "on" : ""}" data-ffrom="${k}">${esc(l)}</button>`).join("")}</div>
+      <label>When did you start fasting (your last meal)?</label><div class="fchips">${backs.map(([k, l]) => `<button type="button" class="chip ${k === from ? "on" : ""}" data-ffrom="${k}">${esc(l)}</button>`).join("")}</div>
+      <label class="fexact">Or choose the exact time<select id="fAt"><option value="">Choose a time…</option>${(() => { const o = [], n = fastMin(t + " " + nowHM()); for (let m = Math.floor(n / 30) * 30; m > n - 26 * 60; m -= 30) { const d = new Date(m * 60000).toISOString(), day = d.slice(0, 10), hm = d.slice(11, 16), v2 = day + " " + hm; o.push(`<option value="${v2}" ${from === "at:" + v2 ? "selected" : ""}>${day === t ? "Today" : day === addDays(t, -1) ? "Yesterday" : fmtDate(day, { weekday: "short" })} ${hm}</option>`); } return o.join(""); })()}</select></label>
       ${kid ? `<p class="note">💧 Water fast only. A parent is told when you start.</p>` : `<div class="grid2 fopts"><div class="seg">${[["water", "💧 Water"], ["dry", "🌵 Dry"]].map(([k, l]) => `<button type="button" class="${kind === k ? "on" : ""}" data-fkind2="${k}">${l}</button>`).join("")}</div><div class="seg">${[["weight", "⚖️ Weight"], ["religious", "🙏🏾 Faith"]].map(([k, l]) => `<button type="button" class="${purpose === k ? "on" : ""}" data-fpur2="${k}">${l}</button>`).join("")}</div></div>`}
       <button type="button" class="btn full fastgo" data-fgo>⏳ Start my ${goal} hour fast</button>${pts}
       <details class="fold" style="margin-top:8px"><summary>⚠️ Is fasting safe for me?</summary><p class="note">Not advised if you are pregnant or breastfeeding, have diabetes on medication, or have had an eating disorder: speak to your doctor first. While fasting: water, black coffee or plain tea only (nothing at all on a dry fast). Stop if you feel dizzy or unwell.</p></details>${strip}</section>`;
@@ -1220,12 +1221,13 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
   function bindFast(v) {
     const busy = (b, txt) => { if (!b) return; b.disabled = true; b.dataset.label = b.textContent; b.textContent = txt; };
     $$("[data-fgoal]", v).forEach((b) => b.addEventListener("click", () => { state.fGoal = Number(b.dataset.fgoal); render(); }));
-    $$("[data-ffrom]", v).forEach((b) => b.addEventListener("click", () => { state.fFrom = b.dataset.ffrom; $$("[data-ffrom]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
+    $$("[data-ffrom]", v).forEach((b) => b.addEventListener("click", () => { state.fFrom = b.dataset.ffrom; $$("[data-ffrom]", v).forEach((x) => x.classList.toggle("on", x === b)); const s = $("#fAt", v); if (s) s.value = ""; }));
+    $("#fAt", v)?.addEventListener("change", (e) => { if (!e.target.value) return; state.fFrom = "at:" + e.target.value; $$("[data-ffrom]", v).forEach((x) => x.classList.remove("on")); });
     $$("[data-fkind2]", v).forEach((b) => b.addEventListener("click", () => { state.fKind = b.dataset.fkind2; $$("[data-fkind2]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
     $$("[data-fpur2]", v).forEach((b) => b.addEventListener("click", () => { state.fPurpose = b.dataset.fpur2; $$("[data-fpur2]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
     $("[data-fgo]", v)?.addEventListener("click", async (e) => {
       const r = rec(state.me), kid = isMinor(r), lastF = (r.fasts || []).slice(-1)[0] || {}, goal = Number(($("[data-fgoal].on", v) || {}).dataset?.fgoal || 16);
-      const fr = ($("[data-ffrom].on", v) || {}).dataset?.ffrom || "0", start = fr.startsWith("last:") ? fr.slice(5) : minusMin(Number(fr));
+      const at = ($("#fAt", v) || {}).value, fr = at ? "at:" + at : ($("[data-ffrom].on", v) || {}).dataset?.ffrom || "0", start = fr.startsWith("at:") ? fr.slice(3) : fr.startsWith("last:") ? fr.slice(5) : minusMin(Number(fr));
       const kind = kid ? "water" : ($("[data-fkind2].on", v) || {}).dataset?.fkind2 || "water", purpose = ($("[data-fpur2].on", v) || {}).dataset?.fpur2 || lastF.purpose || "weight";
       busy(e.currentTarget, "Starting…");
       const ok = await send({ member: state.me, action: "add", type: "fasts", entry: { id: uid(), date: todayStr(), start, end: null, goal, kind, purpose } });
@@ -1675,6 +1677,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     if (isJunior() && !state.junDetail) return `${needCheckin() ? bigCheckin() : festButton(r) + wrapButton(r)}
       ${catchWeighCard(r)}
       ${fastBanner()}
+      ${kidFastCard(r)}
       ${juniorCard()}
       ${deficitCard(r)}
       ${helpRow()}
@@ -1694,6 +1697,12 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
       ${announcementsCard()}
       ${childrenCard()}
       ${stoicLine()}`;
+  }
+  // v96 Children: fasting straight from Home.
+  function kidFastCard(r) {
+    const af = activeFast(r), done = fastsOn(r, todayStr()).pop();
+    if (af) { const c = fastClock(af); return `<button type="button" class="festbtn kidfast on" data-go="fast"><span>⏳</span><span class="grow"><b>Fasting: ${Math.floor(c.done / 60)} h ${String(c.done % 60).padStart(2, "0")} min</b><small>${c.left > 0 ? `${Math.ceil(c.left / 60)} h to go · tap to break my fast` : "🎉 Goal reached! Tap to break my fast"}</small></span><span>›</span></button>`; }
+    return `<button type="button" class="festbtn kidfast" data-go="fast"><span>⏳</span><span class="grow"><b>${done ? `Fasted ${String(done.hours).replace(".", ",")} h today ✓` : "I am fasting"}</b><small>${done ? "Tap to start another fast" : "Tap to start, and choose when you stopped eating"}</small></span><span>›</span></button>`;
   }
   // v90 Deficit corner: what is still to clear, and one way to clear it.
   function deficitCard(r) {
@@ -4964,7 +4973,7 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
     state.jChecks = null;
     state.formTouchedAt = 0;
     if (["food", "move", "water", "sleep", "journal"].includes(tab)) { state.logMode = tab; state.sleepH = undefined; state.sleepQ = undefined; tab = "log"; }
-    if (GATED.includes(tab) && needCheckin() && !(tab === "fast" && activeFast(rec(state.me)))) return checkinFirst();
+    if (GATED.includes(tab) && needCheckin() && tab !== "fast") return checkinFirst(); // v96: fasting can be started before checking in
     if (from.tab !== tab || from.logMode !== state.logMode) { fwdStack.length = 0; navStack.push(from); if (navStack.length > 30) navStack.shift(); try { history.pushState({ sbc: navStack.length }, ""); } catch {} }
     state.tab = tab; render(); window.scrollTo({ top: 0, behavior: "smooth" });
     if (tab === "admin") adminSend({ action: "view" });
