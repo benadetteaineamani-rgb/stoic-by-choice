@@ -1189,6 +1189,12 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
   // Not fasting: pick hours (pre-selected) and when you last ate, then Start. Fasting: timer and Break my fast. Done: hours, points, log the one meal.
   const FAST_GOALS = [12, 14, 16, 18, 20, 24], KID_GOALS = [12, 14];
   const planFor = (h) => Object.keys(FAST_PLANS).find((k) => FAST_PLANS[k] === h) || "";
+  // Times for the last 26 hours in half hours, newest first, for choosing or fixing when a fast started.
+  function fastTimeOptions(sel) {
+    const t = todayStr(), o = [], n = fastMin(t + " " + nowHM());
+    for (let m = Math.floor(n / 30) * 30; m > n - 26 * 60; m -= 30) { const d = new Date(m * 60000).toISOString(), day = d.slice(0, 10), hm = d.slice(11, 16), v2 = day + " " + hm; o.push(`<option value="${v2}" ${sel === v2 ? "selected" : ""}>${day === t ? "Today" : day === addDays(t, -1) ? "Yesterday" : fmtDate(day, { weekday: "short" })} ${hm}</option>`); }
+    return o.join("");
+  }
   function viewFast() {
     const r = rec(state.me), kid = isMinor(r), af = activeFast(r), t = todayStr(), done = fastsOn(r, t).pop(), lastF = (r.fasts || []).slice(-1)[0] || {};
     const goals = kid ? KID_GOALS : FAST_GOALS, goal = state.fGoal || (af && af.goal) || FAST_PLANS[r.profile.fastPlan] || lastF.goal || (kid ? 12 : 16);
@@ -1202,18 +1208,21 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
         <button type="button" class="btn full fastgo" data-fbreak="0">🍽️ Break my fast now</button>
         <div class="timechips center" style="margin-top:8px"><small class="muted">I ate earlier:</small>${[["30", "30 min ago"], ["60", "1 h ago"], ["120", "2 h ago"]].map(([k, l]) => `<button type="button" class="chip" data-fbreak="${k}">${l}</button>`).join("")}</div>
         <div id="fastwheel">${fastWheel(af.start, af.goal, af)}</div>
-        ${pts}<div class="row between" style="margin-top:10px">${c.left > 0 ? `<button type="button" class="btn ghost small" data-urge>🌊 Hungry?</button>` : "<span></span>"}<button type="button" class="linkbtn" data-fcancel>Started by mistake? Remove</button></div>${strip}</section>`;
+        ${pts}<div class="row between" style="margin-top:10px">${c.left > 0 ? `<button type="button" class="btn ghost small" data-urge>🌊 Hungry?</button>` : "<span></span>"}<button type="button" class="linkbtn" data-fcancel>Started by mistake? Remove</button></div>
+        <details class="fold ffix" style="margin-top:8px"><summary>✏️ Wrong start time? Fix it</summary><p class="note" style="margin:6px 0">Started: <b>${af.start.slice(0, 10) === t ? "Today" : af.start.slice(0, 10) === addDays(t, -1) ? "Yesterday" : fmtDate(af.start.slice(0, 10), { weekday: "short" })} ${af.start.slice(11)}</b></p>
+        <label>When did you really start?<select id="fFix"><option value="">Choose a time…</option>${fastTimeOptions("")}</select></label><button type="button" class="btn full" data-ffix>💾 Save the new start time</button></details>${strip}</section>`;
     }
     const lf = lastFoodTime(r), backs = [["0", "Now"], ...(lf ? [["last:" + lf, `My last meal (${lf.slice(0, 10) === t ? "" : "yesterday "}${lf.slice(11)})`]] : []), ["60", "1 h ago"], ["120", "2 h ago"], ["180", "3 h ago"]];
     const from = state.fFrom || (lf ? "last:" + lf : "0"), kind = kid ? "water" : state.fKind || lastF.kind || "water", purpose = state.fPurpose || lastF.purpose || "weight";
     const mealLogged = (r.foods || []).some((f) => f.date === t && f.meal === FAST_MEAL), mealKcal = (r.foods || []).filter((f) => f.date === t && f.meal === FAST_MEAL).reduce((a, f) => a + (f.kcal || 0), 0);
     const doneCard = done ? `<section class="card fastnew done"><h2>${done.hours >= done.goal ? "✅" : "⏹️"} Today's fast: ${String(done.hours).replace(".", ",")} hours</h2>
         <p style="margin:4px 0">${done.hours >= done.goal ? `Goal of ${done.goal} h reached: <b>+${fastPoints(done.goal)} points</b>.` : `Goal was ${done.goal} h. Every hour counts; aim for it next time.`}</p>
-        ${kid ? "" : mealLogged ? `<p style="margin:4px 0">🍽️ Your one meal is logged: <b>${fmt(mealKcal)} kcal</b>.</p>` : `<button type="button" class="btn full fastgo" data-fmeal>📸 Log my one meal</button>`}</section>` : "";
+        ${kid ? "" : mealLogged ? `<p style="margin:4px 0">🍽️ Your one meal is logged: <b>${fmt(mealKcal)} kcal</b>.</p>` : `<button type="button" class="btn full fastgo" data-fmeal>📸 Log my one meal</button>`}
+        <button type="button" class="linkbtn" style="margin-top:8px" data-fundo="${done.id}">↩️ Stopped by mistake? Undo and keep fasting</button></section>` : "";
     return `${doneCard}<section class="card fastnew"><h2>⏳ ${done ? "Start another fast" : "Start a fast"}</h2>
       <label>How many hours?</label><div class="fchips">${goals.map((h) => `<button type="button" class="chip ${h === goal ? "on" : ""}" data-fgoal="${h}">${h} h</button>`).join("")}</div>
       <label>When did you start fasting (your last meal)?</label><div class="fchips">${backs.map(([k, l]) => `<button type="button" class="chip ${k === from ? "on" : ""}" data-ffrom="${k}">${esc(l)}</button>`).join("")}</div>
-      <label class="fexact">Or choose the exact time<select id="fAt"><option value="">Choose a time…</option>${(() => { const o = [], n = fastMin(t + " " + nowHM()); for (let m = Math.floor(n / 30) * 30; m > n - 26 * 60; m -= 30) { const d = new Date(m * 60000).toISOString(), day = d.slice(0, 10), hm = d.slice(11, 16), v2 = day + " " + hm; o.push(`<option value="${v2}" ${from === "at:" + v2 ? "selected" : ""}>${day === t ? "Today" : day === addDays(t, -1) ? "Yesterday" : fmtDate(day, { weekday: "short" })} ${hm}</option>`); } return o.join(""); })()}</select></label>
+      <label class="fexact">Or choose the exact time<select id="fAt"><option value="">Choose a time…</option>${fastTimeOptions(from.startsWith("at:") ? from.slice(3) : "")}</select></label>
       ${kid ? `<p class="note">💧 Water fast only. A parent is told when you start.</p>` : `<div class="grid2 fopts"><div class="seg">${[["water", "💧 Water"], ["dry", "🌵 Dry"]].map(([k, l]) => `<button type="button" class="${kind === k ? "on" : ""}" data-fkind2="${k}">${l}</button>`).join("")}</div><div class="seg">${[["weight", "⚖️ Weight"], ["religious", "🙏🏾 Faith"]].map(([k, l]) => `<button type="button" class="${purpose === k ? "on" : ""}" data-fpur2="${k}">${l}</button>`).join("")}</div></div>`}
       <button type="button" class="btn full fastgo" data-fgo>⏳ Start my ${goal} hour fast</button>${pts}
       <details class="fold" style="margin-top:8px"><summary>⚠️ Is fasting safe for me?</summary><p class="note">Not advised if you are pregnant or breastfeeding, have diabetes on medication, or have had an eating disorder: speak to your doctor first. While fasting: water, black coffee or plain tea only (nothing at all on a dry fast). Stop if you feel dizzy or unwell.</p></details>${strip}</section>`;
@@ -1242,6 +1251,18 @@ import { JUNIOR_FOODS, JUNIOR_FOOD, JUNIOR_FOOD_GROUPS, plateCheck, BADGE_ART, A
       if (await send({ member: state.me, action: "add", type: "fasts", entry: { ...af, date: todayStr(), end } })) { render(); if (!isMinor(rec(state.me))) breakFastModal(hrs, af.goal, tm); else toast(`${hrs >= af.goal ? "🎉" : "⏹️"} ${String(hrs).replace(".", ",")} hour fast. Well done!`); }
       else { b.disabled = false; b.textContent = b.dataset.label; }
     }));
+    $("[data-ffix]", v)?.addEventListener("click", async (e) => {
+      const af = activeFast(rec(state.me)), start = ($("#fFix", v) || {}).value; if (!af) return; if (!start) return toast("Choose the time you started.");
+      busy(e.currentTarget, "Saving…");
+      if (await send({ member: state.me, action: "add", type: "fasts", entry: { ...af, start } })) { render(); toast("✏️ Start time fixed."); } else { e.currentTarget.disabled = false; e.currentTarget.textContent = e.currentTarget.dataset.label; }
+    });
+    $("[data-fundo]", v)?.addEventListener("click", async (e) => {
+      const r = rec(state.me), f = (r.fasts || []).find((x) => x.id === e.currentTarget.dataset.fundo); if (!f) return;
+      if (activeFast(r)) return toast("You already have a fast running.");
+      busy(e.currentTarget, "Undoing…");
+      const { hours, ...raw } = f;
+      if (await send({ member: state.me, action: "add", type: "fasts", entry: { ...raw, date: todayStr(), end: null } })) { render(); toast("↩️ Undone. Your fast is running again."); } else { e.currentTarget.disabled = false; e.currentTarget.textContent = e.currentTarget.dataset.label; }
+    });
     $("[data-fmeal]", v)?.addEventListener("click", () => { state.foodMeal = FAST_MEAL; state.logMode = "food"; go("log"); setTimeout(() => openAdultPlate(), 250); });
   }
 
