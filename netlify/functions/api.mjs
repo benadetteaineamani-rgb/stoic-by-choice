@@ -371,7 +371,7 @@ function cleanOther(type, e, base, today) {
     if (end && end <= start) throw httpErr(400, "The fast must end after it started.");
     // kind: water fast (water, black coffee, plain tea allowed) or dry fast (nothing at all). purpose: weight loss or religious.
     const purpose = e.purpose === "religious" ? "religious" : "weight", kind = e.kind === "dry" ? "dry" : "water";
-    return { ...base, start, end, goal: Math.max(12, Math.min(20, Number(e.goal) || 16)), kind, purpose };
+    return { ...base, start, end, goal: Math.max(12, Math.min(24, Number(e.goal) || 16)), kind, purpose };
   }
   if (type === "quick") {
     const meal = ["little", "ok", "much", "skip"], counts = Array.from({ length: 16 }, (_, i) => String(i));
